@@ -18,7 +18,7 @@ BOOLEAN_OPTIONS = {
 }
 PATH_OPTIONS = {
     "hardware_config", "controller_config", "sim_config", "mtc_config",
-    "camera_config", "vision_config", "foxglove_config", "yolo_python",
+    "camera_config", "vision_config", "foxglove_config", "yolo_python", "pose_config", "pose_python",
 }
 OPTIONS = BOOLEAN_OPTIONS | PATH_OPTIONS | {"mode"}
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -26,6 +26,10 @@ PARAMETER_FILES = {
     "mtc_config": ["ros2_ws/src/engineer_mtc/config/engineer_mtc.yaml"],
     "hardware_config": ["ros2_ws/src/serial_driver/config/serial_driver.yaml"],
     "camera_config": ["ros2_ws/src/vision_nodes/camera_driver/config/camera.yaml"],
+    "pose_config": [
+        "ros2_ws/src/pose_solver/pose_detector/config/pose_detector.yaml",
+        "ros2_ws/src/pose_solver/pnp_solver/config/pnp_solver.yaml",
+    ],
     "vision_config": [
         "ros2_ws/src/vision_nodes/yolo_detector/config/yolo_detector.yaml",
         "ros2_ws/src/vision_nodes/icp_registration/config/icp_registration.yaml",
@@ -38,6 +42,8 @@ PARAMETER_GROUPS = {
     "video_recorder": ("camera_config", ("/video_recorder", "ros__parameters")),
     "yolo_detector": ("vision_config", ("yolo_detector", "ros__parameters")),
     "icp_registration": ("vision_config", ("icp_registration", "ros__parameters")),
+    "pose_detector": ("pose_config", ("pose_detector", "ros__parameters")),
+    "pnp_solver": ("pose_config", ("pnp_solver", "ros__parameters")),
 }
 
 
@@ -159,8 +165,8 @@ def load_arguments(config_path, overrides):
             raise ValueError(f"{key} 的值为空或包含无效字符")
         if key in BOOLEAN_OPTIONS and value not in {"true", "false"}:
             raise ValueError(f"{key} 必须为 true 或 false")
-        if key == "mode" and value not in {"mtc", "vision", "vision_pcl"}:
-            raise ValueError("mode 必须为 mtc 或 vision，vision_pcl 为兼容别名")
+        if key == "mode" and value not in {"mtc", "vision", "vision_pcl", "pose"}:
+            raise ValueError("mode 必须为 mtc、vision 或 pose，vision_pcl 为兼容别名")
     # 比赛模式使用包内默认配置，启动开关由 run.sh 统一设置
     if arguments.get("debug", "true") == "false":
         arguments = {key: value for key, value in arguments.items() if key in {"debug", "use_rviz"}}

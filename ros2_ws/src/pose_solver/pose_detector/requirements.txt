@@ -1,0 +1,5 @@
+# Jetson 的 torch/torchvision 先按实际 JetPack 配置；不在这里安装桌面 CUDA 轮子。
+numpy==1.26.4
+opencv-python==4.11.0.86
+ultralytics==8.4.211
+PyYAML

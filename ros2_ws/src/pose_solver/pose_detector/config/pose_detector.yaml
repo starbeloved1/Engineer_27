@@ -1,0 +1,15 @@
+pose_detector:
+  ros__parameters:
+    model_path: model/pose_inference.pt # 相对本包安装 share 目录；也可填绝对路径
+    image_topic: /camera/camera/color/image_raw
+    detection_topic: /pose_solver/detections
+    debug_image_topic: /pose_solver/image
+    input_reliability: best_effort
+    device: gpu
+    imgsz: 640
+    conf_thres: 0.7
+    iou_thres: 0.45
+    keypoint_confidence: 0.5 # 仅控制叠图；PnP 使用自身的点阈值
+    max_image_age: 1.5 # 从采集到检测结果发布的最大年龄，s
+    publish_debug_image: true
+    jpeg_quality: 80

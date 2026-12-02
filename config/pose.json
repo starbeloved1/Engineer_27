@@ -1,0 +1,22 @@
+{
+  "debug": true,
+  "mode": "pose",
+  "start_camera": true,
+  "start_detector": true,
+  "start_bridge": true,
+  "parameters": {
+    "pose_detector": {
+      "device": "gpu",
+      "conf_thres": 0.7,
+      "keypoint_confidence": 0.5,
+      "publish_debug_image": true
+    },
+    "pnp_solver": {
+      "keypoint_confidence": 0.5,
+      "target_frame": "camera_link"
+    },
+    "video_recorder": {
+      "video": false
+    }
+  }
+}

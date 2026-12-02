@@ -1,3 +1,15 @@
+## 兑矿视觉定位
+
+`ros2_ws/src/pose_solver/` 是兑矿视觉功能分组，包含 `pose_detector`（YOLO 关键点）和 `pnp_solver`（配对、PnP、包内 TF）。公共消息独立放在外部 `ros2_ws/src/pose_interfaces/`，不单独划分 TF 包。模型来自 `model/pose.pt`，检测运行时使用参数一致的 `model/pose_inference.pt`。输入输出及各包职责见 [分组说明](ros2_ws/src/pose_solver/README.md)。
+
+```bash
+./build.sh --packages-up-to pose_detector pnp_solver camera_driver video_recorder
+./run.sh --config config/pose.json pose_python:=/绝对路径/venv/bin/python3
+```
+
+这是独立视觉定位入口，不启动机械臂运动。`debug:false` 仍沿用既有取矿比赛启动组合。
+
+检测输出 `/pose_solver/detections`；PnP 保留相机光学系 `/pose_solver/core_observations_camera`，并通过包内 TF 输出 `/pose_solver/core_observations`。默认目标系为 `camera_link`，可在配置中改为 `base_link`；`/pose_solver/core_poses` 是只保留转换后有效目标的 `PoseArray`。各结果保留图像采集时间，位置单位 m，朝向为四元数。
 
 ## 远程 MTC 预览
 
@@ -19,11 +31,13 @@ Jetson 运行 `./run.sh mode:=mtc use_rviz:=false`，Ubuntu 22.04 电脑运行 `
 }
 ```
 
-`debug: true` 时，`mode` 选择 `mtc` 或 `vision`。`use_rviz` 控制机械臂 RViz，四个 `start_*` 开关用于视觉模式。`start_icp` 在 `start_detector` 开启时生效。省略 `debug` 时默认开启。
+`debug: true` 时，`mode` 选择 `mtc`、`vision` 或 `pose`。`use_rviz` 控制机械臂 RViz，四个 `start_*` 开关用于视觉模式。`start_icp` 在取矿视觉的 `start_detector` 开启时生效；兑矿 `pose` 模式的 `start_detector` 同时控制检测与 PnP，`start_icp` 不使用。省略 `debug` 时默认开启。
 
 `debug: false` 时，同时启动硬件控制、MoveIt、MTC、相机、检测、模型点云、ICP、Foxglove Bridge 和录像节点，RViz 仍由 `use_rviz` 控制。此时使用各包默认 YAML 和节点默认解释器，其余 JSON 启动字段及其命令行覆盖跳过。录像是否保存视频由相机 YAML 的 `video` 控制，硬件选择由串口 YAML 的 `use_mock_hardware` 控制，运动由 MTC 执行服务触发。
 
 可以添加 `hardware_config`、`controller_config`、`sim_config`、`mtc_config`、`camera_config`、`vision_config`、`foxglove_config` 和 `yolo_python` 字符串字段，指定配置文件或 Python 路径。JSON 中的相对路径以 JSON 所在目录为基准，字段设为 `null` 或省略时沿用启动默认值。各包 YAML 保存硬件选择、算法和规划参数。
+
+兑矿使用 `pose_config` 指定可包含 `pose_detector`、`pnp_solver` 两个节点的 YAML，`pose_python` 只指定检测解释器，PnP 仍使用系统 ROS Python。`config/pose.json` 的 `parameters.pose_detector` 和 `parameters.pnp_solver` 分别覆盖两包参数，合并结果通过同一个 `pose_config` 传给两个 launch。
 
 临时覆盖可用 `./run.sh mode:=vision`，选择另一份配置可用 `./run.sh --config config/2.json`。命令行同名字段优先。
 

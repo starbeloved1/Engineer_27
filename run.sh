@@ -5,11 +5,12 @@ engineer_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 usage() {
   cat <<'HELP'
-用法：./run.sh [--config FILE] [debug:=true|false] [mode:=mtc|vision] [use_rviz:=true|false]
+用法：./run.sh [--config FILE] [debug:=true|false] [mode:=mtc|vision|pose] [use_rviz:=true|false]
                [hardware_config:=FILE] [controller_config:=FILE] [sim_config:=FILE] [mtc_config:=FILE]
                [start_camera:=true|false] [start_detector:=true|false] [start_icp:=true|false] [start_bridge:=true|false]
                [camera_config:=FILE] [vision_config:=FILE] [foxglove_config:=FILE]
                [yolo_python:=FILE]
+               [pose_config:=FILE] [pose_python:=FILE]
 默认读取 config/1.json，命令行参数覆盖 JSON 中的同名配置。
 debug=true 按配置选择模式和开关；debug=false 同时启动 MTC 和完整视觉流程，使用包内默认配置，RViz 由 use_rviz 控制。
 --config FILE 可选择其他 JSON；JSON 中的相对路径以该文件所在目录为基准。
@@ -19,6 +20,9 @@ serial_driver/config/serial_driver.yaml 的 use_mock_hardware 选择模拟(true)
 机械臂 RViz 由 use_rviz 控制，未配置时读取 sim_controller/config/sim_controller.yaml。
 vision：启动 vision_nodes 分组下的 D435、YOLO/叠框图像、PCL ICP、Bridge 和录像；请先关闭 RealSense Viewer。
 vision_pcl：保留为 vision 的兼容别名；各节点加载各自包内的 config。
+pose：启动已有 D435、pose_detector、pnp_solver、Bridge 和录像，输出科技核心位姿，不启动运动控制。
+      start_detector 控制检测与 PnP 两个节点；start_icp 在此模式不使用。
+      debug=false 仍沿用既有取矿比赛启动组合；兑矿定位使用 debug=true mode=pose。
 Foxglove 连接 ws://127.0.0.1:8765，查看视觉图像和点云。
 各包 launch 独立加载默认 YAML，配置路径参数仅用于显式覆盖；Ctrl+C 统一退出。
 HELP
@@ -63,11 +67,13 @@ model_arguments=()
 icp_arguments=()
 bridge_arguments=()
 recorder_arguments=()
+pose_arguments=()
+pnp_arguments=()
 for argument in "${launch_arguments[@]}"; do
   case "$argument" in
     -h|--help) usage; exit 0 ;;
     debug:=true|debug:=false) debug="${argument#*:=}" ;;
-    mode:=vision|mode:=mtc) mode="${argument#*:=}" ;;
+    mode:=vision|mode:=mtc|mode:=pose) mode="${argument#*:=}" ;;
     mode:=vision_pcl) mode=vision ;;
     use_rviz:=true|use_rviz:=false)
       controller_arguments+=("$argument") ;;
@@ -86,11 +92,17 @@ for argument in "${launch_arguments[@]}"; do
       icp_arguments+=("$argument") ;;
     foxglove_config:=?*) bridge_arguments+=("$argument") ;;
     yolo_python:=?*) detector_arguments+=("$argument") ;;
+    pose_config:=?*) pose_arguments+=("$argument"); pnp_arguments+=("$argument") ;;
+    pose_python:=?*) pose_arguments+=("$argument") ;;
     *) echo "未知或无效参数：$argument" >&2; usage >&2; exit 2 ;;
   esac
 done
 
 active_modes=("$mode")
+# 两条视觉链路复用相机和 Bridge，用同一把流程锁避免重复启动。
+if [[ "$mode" == pose ]]; then
+  active_modes=(vision)
+fi
 if [[ "$debug" == false ]]; then
   active_modes=(mtc vision)
 fi
@@ -187,6 +199,19 @@ if [[ "$mode" == vision || "$debug" == false ]]; then
       start_launch model_cloud_publisher model_cloud_publisher.launch.py "${model_arguments[@]}"
       start_launch icp_registration icp_registration.launch.py "${icp_arguments[@]}"
     fi
+  fi
+  if [[ "$start_bridge" == true ]]; then
+    start_launch camera_driver foxglove_bridge.launch.py "${bridge_arguments[@]}"
+  fi
+  start_launch video_recorder video_recorder.launch.py "${recorder_arguments[@]}"
+fi
+if [[ "$mode" == pose && "$debug" == true ]]; then
+  if [[ "$start_camera" == true ]]; then
+    start_launch camera_driver camera_driver.launch.py "${camera_arguments[@]}"
+  fi
+  if [[ "$start_detector" == true ]]; then
+    start_launch pose_detector pose_detector.launch.py "${pose_arguments[@]}"
+    start_launch pnp_solver pnp_solver.launch.py "${pnp_arguments[@]}"
   fi
   if [[ "$start_bridge" == true ]]; then
     start_launch camera_driver foxglove_bridge.launch.py "${bridge_arguments[@]}"
