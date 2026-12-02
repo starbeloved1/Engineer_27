@@ -7,7 +7,7 @@ import time
 import cv2
 from cv_bridge import CvBridge
 import numpy as np
-from pose_interfaces.msg import PoseDetectionArray
+from engineer_msg.msg import PoseDetectionArray
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node

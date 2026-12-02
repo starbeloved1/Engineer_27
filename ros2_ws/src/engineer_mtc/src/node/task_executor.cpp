@@ -26,7 +26,7 @@ bool MtcNode::executionNeedsHardware()
   return status_.phase == Status::EXECUTING || status_.phase == Status::WAITING_NEXT;
 }
 
-void MtcNode::updateHardware(serial_driver::msg::HardwareStatus::ConstSharedPtr message)
+void MtcNode::updateHardware(engineer_msg::msg::HardwareStatus::ConstSharedPtr message)
 {
   bool changed;
   {

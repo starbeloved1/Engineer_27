@@ -6,7 +6,7 @@
 #include <controller_manager_msgs/srv/list_controllers.hpp>
 #include <controller_manager_msgs/srv/switch_controller.hpp>
 #include <rclcpp/rclcpp.hpp>
-#include <serial_driver/msg/hardware_status.hpp>
+#include <engineer_msg/msg/hardware_status.hpp>
 
 namespace serial_driver
 {
@@ -29,9 +29,9 @@ public:
       throw std::invalid_argument("controller_request_timeout 须为大于 1 秒的有限数值");
     list_ = create_client<List>("/controller_manager/list_controllers");
     switch_ = create_client<Switch>("/controller_manager/switch_controller");
-    sub_ = create_subscription<msg::HardwareStatus>(
+    sub_ = create_subscription<engineer_msg::msg::HardwareStatus>(
         "/serial_driver/status", rclcpp::QoS(1).reliable().transient_local(),
-        [this](msg::HardwareStatus::ConstSharedPtr m) {
+        [this](engineer_msg::msg::HardwareStatus::ConstSharedPtr m) {
           if (!status_ || status_->control_epoch != m->control_epoch)
           {
             reset_ = true;
@@ -166,10 +166,10 @@ private:
   std::chrono::steady_clock::time_point next_poll_{};
   std::vector<std::string> names_;
   std::chrono::steady_clock::time_point received_at_{};
-  msg::HardwareStatus::ConstSharedPtr status_;
+  engineer_msg::msg::HardwareStatus::ConstSharedPtr status_;
   rclcpp::Client<List>::SharedPtr list_;
   rclcpp::Client<Switch>::SharedPtr switch_;
-  rclcpp::Subscription<msg::HardwareStatus>::SharedPtr sub_;
+  rclcpp::Subscription<engineer_msg::msg::HardwareStatus>::SharedPtr sub_;
   rclcpp::TimerBase::SharedPtr timer_;
 };
 } // namespace serial_driver

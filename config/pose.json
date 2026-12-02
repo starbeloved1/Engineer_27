@@ -12,7 +12,6 @@
       "publish_debug_image": true
     },
     "pnp_solver": {
-      "keypoint_confidence": 0.5,
       "target_frame": "camera_link"
     },
     "video_recorder": {

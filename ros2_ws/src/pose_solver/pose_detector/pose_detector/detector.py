@@ -2,7 +2,7 @@
 from pathlib import Path
 
 import numpy as np
-from pose_interfaces.msg import Keypoint2D, PoseDetection
+from engineer_msg.msg import Keypoint2D, PoseDetection
 
 
 CLASS_NAMES = {0: 'pillar', 1: 'exchange'}

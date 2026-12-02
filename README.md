@@ -7,14 +7,14 @@ ros2_ws/src/
 ├── camera_driver/        # 共享：内部 camera_driver、video_recorder 两个 ROS 包
 ├── vision_nodes/         # 取矿：YOLO／手动 ROI → 点云与 ICP → 矿位姿
 ├── pose_solver/          # 兑矿：YOLO 关键点 → PnP／包内 TF → 核心位姿
-└── pose_interfaces/      # 兑矿公共消息定义
+└── engineer_msg/         # 项目统一自定义消息：视觉、任务、硬件状态
 ```
 
 相机配置、录像方式及独立启动方法见 [共享分组说明](ros2_ws/src/camera_driver/README.md)。目录迁移后 ROS 包名和原有话题保持不变；集中配置读取 `ros2_ws/src/camera_driver/camera_driver/config/camera.yaml`。
 
 ## 兑矿视觉定位
 
-`ros2_ws/src/pose_solver/` 是兑矿视觉功能分组，包含 `pose_detector`（YOLO 关键点）和 `pnp_solver`（配对、PnP、包内 TF）。公共消息独立放在外部 `ros2_ws/src/pose_interfaces/`，不单独划分 TF 包。模型来自 `model/pose.pt`，检测运行时使用参数一致的 `model/pose_inference.pt`。输入输出及各包职责见 [分组说明](ros2_ws/src/pose_solver/README.md)。
+`ros2_ws/src/pose_solver/` 是兑矿视觉功能分组，包含 Python `pose_detector`（YOLO 关键点）和 C++ [pnp_solver](ros2_ws/src/pose_solver/pnp_solver/README.md)（关键点滤波、配对、PnP、包内 TF）。公共消息独立放在外部 `ros2_ws/src/engineer_msg/`，不单独划分 TF 包。模型来自 `model/pose.pt`，检测运行时使用参数一致的 `model/pose_inference.pt`。PnP 按北理实现移植算法，目录遵循本项目的 `include/`、`src/`、`config/`、`launch/` 组织习惯。
 
 ```bash
 ./build.sh --packages-up-to pose_detector pnp_solver camera_driver video_recorder
@@ -24,6 +24,12 @@ ros2_ws/src/
 这是独立视觉定位入口，不启动机械臂运动。`debug:false` 仍沿用既有取矿比赛启动组合。
 
 检测输出 `/pose_solver/detections`；PnP 保留相机光学系 `/pose_solver/core_observations_camera`，并通过包内 TF 输出 `/pose_solver/core_observations`。默认目标系为 `camera_link`，可在配置中改为 `base_link`；`/pose_solver/core_poses` 是只保留转换后有效目标的 `PoseArray`。各结果保留图像采集时间，位置单位 m，朝向为四元数。
+
+## 公共消息
+
+所有项目自定义消息集中在 [engineer_msg](ros2_ws/src/engineer_msg/README.md)：`PickStatus`、`HardwareStatus`、`Keypoint2D`、`PoseDetection`、`PoseDetectionArray`、`CorePose`、`CorePoseArray`。串口、MTC、RViz 面板及兑矿视觉统一依赖本包。
+
+迁移保持消息字段和话题名称，消息类型前缀统一为 `engineer_msg/msg/...`。外部订阅脚本或工具配置若指定旧类型名，需要同步更新并重新构建。
 
 ## 远程 MTC 预览
 
@@ -53,7 +59,7 @@ Jetson 运行 `./run.sh mode:=mtc use_rviz:=false`，Ubuntu 22.04 电脑运行 `
 
 可以添加 `hardware_config`、`controller_config`、`sim_config`、`mtc_config`、`camera_config`、`vision_config`、`foxglove_config` 和 `yolo_python` 字符串字段，指定配置文件或 Python 路径。JSON 中的相对路径以 JSON 所在目录为基准，字段设为 `null` 或省略时沿用启动默认值。各包 YAML 保存硬件选择、算法和规划参数。
 
-兑矿使用 `pose_config` 指定可包含 `pose_detector`、`pnp_solver` 两个节点的 YAML，`pose_python` 只指定检测解释器，PnP 仍使用系统 ROS Python。`config/pose.json` 的 `parameters.pose_detector` 和 `parameters.pnp_solver` 分别覆盖两包参数，合并结果通过同一个 `pose_config` 传给两个 launch。
+兑矿使用 `pose_config` 指定可包含 `pose_detector`、`pnp_solver` 两个节点的 YAML，`pose_python` 只指定检测解释器，PnP 运行 C++ 可执行文件。`config/pose.json` 的 `parameters.pose_detector` 和 `parameters.pnp_solver` 分别覆盖两包参数，合并结果通过同一个 `pose_config` 传给两个 launch。
 
 临时覆盖可用 `./run.sh mode:=vision`，选择另一份配置可用 `./run.sh --config config/2.json`。命令行同名字段优先。
 

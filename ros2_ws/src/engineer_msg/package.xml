@@ -1,8 +1,8 @@
 <?xml version="1.0"?>
 <package format="3">
-  <name>pose_interfaces</name>
+  <name>engineer_msg</name>
   <version>0.1.0</version>
-  <description>兑矿关键点检测与科技核心位姿的公共 ROS 接口</description>
+  <description>工程机器人任务、硬件状态和视觉检测的公共 ROS 消息</description>
   <maintainer email="engineer27@example.com">Engineer 27 Team</maintainer>
   <license>MIT</license>
   <buildtool_depend>ament_cmake</buildtool_depend>

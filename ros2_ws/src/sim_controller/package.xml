@@ -5,7 +5,8 @@
   <maintainer email="engineer27@example.com">Engineer 27 Team</maintainer><license>TODO</license>
   <buildtool_depend>ament_cmake</buildtool_depend>
   <buildtool_depend>ament_cmake_python</buildtool_depend>
-  <depend>engineer_mtc</depend>
+  <depend>engineer_msg</depend>
+  <exec_depend>engineer_mtc</exec_depend>
   <depend>pluginlib</depend>
   <depend>rclcpp</depend>
   <depend>rviz_common</depend>

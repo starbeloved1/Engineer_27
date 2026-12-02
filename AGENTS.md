@@ -1,6 +1,6 @@
 # Engineer_27 协作约定
 
-最后更新：2026-12-02。
+最后更新：2026-12-03。
 
 ## 当前目标与功能状态
 
@@ -42,8 +42,11 @@
 - 用户于 2026-12-02 要求录像改为旁路：`run.sh` 中 `video_recorder` 只加入统一清理列表，不加入核心退出监测列表。录像正常／异常退出不停止主链路；核心 launch 退出、Ctrl+C 或总入口退出时仍统一关闭录像。适用于取矿、兑矿和比赛组合；仅启动录像时随其自身结束。录像 launch 的 Shutdown 仅结束自身旁路 launch，不触发核心停机。
 - 旁路验证：录像包构建通过；18 项隔离替身进程测试通过，覆盖录像退出码 0／7／SIGKILL、各模式核心故障、Ctrl+C 统一退出及仅录像运行；未启动真实相机、串口或机械臂。回归入口为 `tools/internal/tests/test_run_supervision.py`。
 - 2026-12-02 相机分组迁移验证：两个包构建通过，迁移的 13 个源码／配置文件哈希一致；两条视觉流程配置合并、安装资源与启动参数解析通过；合成 RGB 图像录制并回读 12 帧 MP4，验证新位置的录像目录解析、30 FPS 配置读取、尺寸及通道转换。未启动真实相机、串口或机械臂，不替代车测。
-- `ros2_ws/src/pose_solver/`：用户于 2026-12-02 确定的兑矿视觉功能分组，与 `vision_nodes/` 并列，本身不是包。包含两个 Python 包：`pose_detector` 做 YOLO 关键点检测，`pnp_solver` 做配对、PnP、质量检查和包内 TF。用户明确暂不独立划分 `pose_transform` 包。
-- `ros2_ws/src/pose_interfaces/`：按用户要求在 `pose_solver/` 外独立定义消息，供检测、PnP 及后续任务共用。包含 `Keypoint2D`、`PoseDetection`、`PoseDetectionArray`、`CorePose`、`CorePoseArray`；接口包不依赖具体检测／解算实现。
+- `ros2_ws/src/pose_solver/`：用户于 2026-12-02 确定的兑矿视觉功能分组，与 `vision_nodes/` 并列，本身不是包。`pose_detector` 保持 Python，做 YOLO 关键点检测；`pnp_solver` 按用户要求改为 C++，做关键点滤波、配对、PnP、质量输出和包内 TF。用户明确暂不独立划分 `pose_transform` 包。
+- `ros2_ws/src/engineer_msg/`：2026-12-03 按用户要求将原视觉接口包改为项目统一消息包，并迁入 MTC 的 `PickStatus` 和串口的 `HardwareStatus`。共 7 个消息：`PickStatus`、`HardwareStatus`、`Keypoint2D`、`PoseDetection`、`PoseDetectionArray`、`CorePose`、`CorePoseArray`。其他包不再保存或生成自定义 `.msg`；新增自定义消息统一放在本包，避免接口包反向依赖算法或业务包。
+- 消息集中迁移保持字段、常量与话题名，ROS 类型前缀统一为 `engineer_msg/msg/...`；Python import、C++ include／命名空间、包依赖及构建均使用新名称。外部订阅者需要同步更新类型并重编，不能混用迁移前后的生成产物。
+- 2026-12-03 消息迁移验证：受影响的 7 个包构建通过；7 种消息字段／常量核对、序列化与 Python → C++ → Python 收发通过；新类型的关键点 → C++ PnP → CorePoseArray／PoseArray 通路通过，包含三帧预热、原始时间戳和米制位姿。旧接口包及串口／MTC 的旧消息生成产物已移出活动工作区。未启动真实硬件或机械臂。
+- 当前全量构建发现独立问题：取矿 `yolo_detector` 的安装配置和默认参数仍引用 `model/best1.pt`，该文件当前不存在；本次消息迁移未修改模型选择。受影响包可用 `./build.sh --packages-up-to engineer_mtc sim_controller serial_driver pose_detector pnp_solver` 构建。
 - `ros2_ws/src/engineer_mtc/README.md`：MTC 任务与服务；`src/pick/` 是取矿，`src/place/` 是暂不可用的放矿／存矿代码，`src/node/` 为业务入口和执行，`src/shared/` 为共享实现。
 - `ros2_ws/src/serial_driver/`：硬件、串口协议及模拟硬件；`mock_mode: 3` 目前是兑矿预留，不能视为已有兑矿流程。
 - `ros2_ws/src/moveit_config/`、`ros2_ws/src/sim_controller/`：MoveIt 配置、模拟和 RViz 控制相关实现。
@@ -54,15 +57,21 @@
 
 - 取矿识别能量单元，兑矿定位科技核心并完成装配动作；不要直接将现有矿检测输出当作科技核心位姿。
 - 既有方向是先参考北理单目关键点 + PnP 兑矿方案的功能与算法链路，按本项目习惯组织代码；这是此前确认的方向，不能据此声称已实现。若用户调整方案，及时更新本文件。
-- 兑矿模型：用户于 2026-12-02 确定使用港科 `RM26_engineer_exchange_model/yolopose/v11.02/best.pt`，后自行移至 `model/pose.pt`。来源、AGPL-3.0 声明、哈希及点序见 `model/pose.md`，不再使用旧 `model/exchange/` 路径。用户同时调整了取矿模型文件，不擅自还原或改写其改动。
+- 兑矿模型：用户于 2026-12-02 确定使用港科 `RM26_engineer_exchange_model/yolopose/v11.02/best.pt`，后自行移至 `model/pose.pt`。模型元数据保存在 `model/HKUST_openvino_metadata.yaml`，不再使用旧 `model/exchange/` 路径。用户同时调整了取矿模型文件，不擅自还原或改写其改动。
 - 原 `pose.pt` 含 NumPy 2／Albumentations 训练状态，当前 NumPy 1 环境直接加载失败。已保留原件，新增 `tools/prepare_pose_checkpoint.py` 离线生成 `model/pose_inference.pt`，清除训练元数据，541 个网络参数／buffer 与原件逐项一致；定位包默认安装和加载推理副本，运行时保持 NumPy 1.26.4。准备环境与推理环境分开，不能通过升级 ROS 环境到 NumPy 2 规避问题。
 - 兑矿视觉拆包后：`pose_detector` 发布 `/pose_solver/detections`（`PoseDetectionArray`）；`pnp_solver` 发布相机光学系 `/pose_solver/core_observations_camera` 和转换后 `/pose_solver/core_observations`（均为 `CorePoseArray`）。转换目标系默认 `camera_link`，可配置 `base_link` 或留空保持光学系。核心自身原点位姿为 m／单位四元数，保留采集时间。TF 缺失时相机结果保留、转换结果无效，不使用其他时刻 TF 回退。
 - `/pose_solver/core_poses` 保留为只包含转换后有效目标的 `PoseArray`。正式任务优先使用包含候选有效性与质量的 `CorePoseArray`。漏检、解算失败、时间戳／内参异常、TF 失败和断流均显式标记无效／清空有效位姿，不刷新旧观测时间。候选序号仅为逐帧关联，不保证跨帧身份。暂未对接 MTC 或装配动作。
-- 当前核心几何参考北理配置（见 `ros2_ws/src/pose_solver/pnp_solver/config/core_points.yaml` 与来源说明），未加入北理 IMU、固定相机平移和执行目标偏移，实物几何及相机外参仍须核对。
+- 当前核心几何参考北理配置（见 `ros2_ws/src/pose_solver/pnp_solver/config/core_points.yaml`），未加入北理 IMU、固定相机平移和执行目标偏移，实物几何及相机外参仍须核对。
+- 2026-12-02 用户确定：detector 暂用 Python，PnP 使用 C++，算法先按北理开源移植，组织习惯对齐本项目。`pnp_solver` 为 `ament_cmake` 包，采用 `include/pnp_solver/`、`src/main.cpp`、`src/pnp_solver_node.cpp` 与独立滤波／配对／解算实现，配置和 launch 保留原入口；不照搬北理目录或新增 TF 包。
+- 当前 PnP 算法与北理 `6c45a0d` 对齐：逐关键点三帧均值、原双目标配对、SQPnP RANSAC（3000 次、3.5 px、0.99）及内点 LM 精修。关键点按 score > 0 参与，ring 仅参与滤波不参与 PnP；移除先前自行加入的 IPPE 分支及内点比例／最大 RMSE／距离门限。RMSE 作为观测质量输出，不能当成实测精度或额外拒绝阈值。
+- C++ 适配保持现有 CameraInfo、消息及采集时刻 TF；输入异常、无目标、断流和相机内参／坐标系变化时重置滤波窗口，恢复后重新预热。候选 0 为本帧右侧、1 为左侧，单目标为 0；不提供跨帧追踪。可见位图沿用本项目模型 12 点顺序，不照抄北理串口的紧凑 11 位布局。
+- 活动包不再依赖 Python PnP。迁移时旧源码与旧构建／安装目录曾备份到 `.cache/pnp_cpp_migration_previous/`；本次验证期间 `.cache/` 已被外部清理，不能再假定备份、验证脚本或实验环境存在。用户删除的旧测试文件保持删除。
+- 2026-12-02 C++ 迁移验证：两包及消息包构建通过；与北理源码对照的 12 帧滤波、66 种配对和 8 组 PnP 输入通过，在本机 OpenCV 4.5.4 下 PnP 数值一致。10 组 ROS 检查覆盖三帧预热、六自由度、毫米转米、朝向与 TF 变换、时间戳、非法输入、断流、内参变化及缺失／错误时刻 TF。真实 CPU 模型联跑通过空白帧同帧通路；参考样图的输入间隔触发断流，未完成三帧有效位姿联跑验证。未启动真实相机、串口、机械臂或验证 Jetson 性能。
+- 2026-12-03 按用户要求移除两个视觉包的 `third_party/` 目录及对应安装项；模型元数据移至根目录 `model/HKUST_openvino_metadata.yaml`，随检测权重一起安装到 `share/pose_detector/model/`。不改算法依赖和运行接口。
 - 新增启动入口 `./run.sh --config config/pose.json`，支持 `pose_config`／`pose_python` 和节点参数覆盖；`debug:true mode:pose` 只启动视觉，`debug:false` 仍沿用既有取矿组合。
-- 拆包前的 `exchange_pose_solver` 合包源码及其单包构建／安装产物已备份至 `.cache/pose_solver_refactor_previous/`，不再作为活动包或启动入口。模型文件及用户原有改动保留。
+- 拆包前的 `exchange_pose_solver` 合包不再作为活动包或启动入口；旧备份目录 `.cache/pose_solver_refactor_previous/` 已随缓存清理，不假定仍存在。模型文件及用户原有改动保留。
 - 2026-12-02 拆包验证：`./build.sh --packages-up-to pose_detector pnp_solver camera_driver video_recorder` 构建通过；检测包 4 项、PnP 包 17 项测试通过，包含消息序列化、合成六自由度恢复、畸变、离群点、配对、TF 位置／朝向变换、缺失 TF、禁止用其他时刻 TF 替代、断流和异常输入。两个独立进程使用真实 CPU 权重和相机话题验证：空白图输出空结果，港科参考叠图检出两类特征、输出一个核心，外部消息、包内 TF 和同帧 JPEG 通路通过。该实验使用合成内参与 TF，不证明 Jetson 性能、相机实拍精度或装配已完成；未启动真机、串口或运动控制。
-- 当前电脑的离线 CPU 验证环境位于 `.cache/pose_solver_venv`，使用 NumPy 1.26.4、Ultralytics 8.4.211、CPU torch；不作为 Jetson 的依赖版本模板。Jetson 仍需按实际型号与 JetPack 准备 CUDA 推理环境。
+- 本机离线 CPU 验证曾使用 `.cache/pose_solver_venv`（NumPy 1.26.4、Ultralytics 8.4.211、CPU torch），该环境已随缓存清理，使用前需重新确认环境；它不作为 Jetson 的依赖版本模板。Jetson 仍需按实际型号与 JetPack 准备 CUDA 推理环境。
 - 不照抄参考仓库的包布局，不因取矿使用 ICP 就默认兑矿也必须使用 ICP；具体新增模块、语言和接口结合当前需求确定。
 - 对每个子任务明确视觉输入、目标几何、对象原点、轴方向、单位、时间戳、有效／失效语义，以及交给规划或控制层的输出。
 - 当前规划末端配置为 `link_6`；抓取几何另有 `object_to_tcp_*` 和 `tip_to_tcp_*` 变换。物体位姿、TCP 位姿与规划末端位姿要分别处理，配置偏移不能自动视为实物标定结果。

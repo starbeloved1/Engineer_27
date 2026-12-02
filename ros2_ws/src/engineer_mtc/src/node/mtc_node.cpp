@@ -135,7 +135,7 @@ MtcNode::MtcNode(const rclcpp::NodeOptions &options) : Node("engineer_mtc", opti
   joints_sub_ = create_subscription<sensor_msgs::msg::JointState>(
       "/joint_states", rclcpp::SensorDataQoS(),
       std::bind(&MtcNode::updateJoints, this, std::placeholders::_1));
-  hardware_sub_ = create_subscription<serial_driver::msg::HardwareStatus>(
+  hardware_sub_ = create_subscription<engineer_msg::msg::HardwareStatus>(
       "/serial_driver/status", qos,
       std::bind(&MtcNode::updateHardware, this, std::placeholders::_1));
   service_group_ = create_callback_group(rclcpp::CallbackGroupType::Reentrant);

@@ -68,7 +68,7 @@ Callback EngineerHardware::on_init(const hardware_interface::HardwareInfo &info)
     command_ = position_;
     node_ = std::make_shared<rclcpp::Node>("serial_hardware", rclcpp::NodeOptions().use_global_arguments(false));
     const auto qos = rclcpp::QoS(1).reliable().transient_local();
-    status_pub_ = node_->create_publisher<msg::HardwareStatus>("/serial_driver/status", qos);
+    status_pub_ = node_->create_publisher<engineer_msg::msg::HardwareStatus>("/serial_driver/status", qos);
     mode_pub_ = node_->create_publisher<std_msgs::msg::UInt8>("/serial_driver/mode", qos);
     if (mock_)
       mock_sub_ = node_->create_subscription<std_msgs::msg::UInt8>(
@@ -427,7 +427,7 @@ void EngineerHardware::acceptFeedbackLocked(const Feedback &f)
 }
 void EngineerHardware::publishStatus(bool &fault_reported)
 {
-  msg::HardwareStatus status;
+  engineer_msg::msg::HardwareStatus status;
   {
     std::lock_guard<std::mutex> lock(mutex_);
     status.header.stamp = feedback_stamp_;

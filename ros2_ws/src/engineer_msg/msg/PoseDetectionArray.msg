@@ -6,4 +6,4 @@ uint32 image_height
 bool valid
 string message
 float64 processing_ms
-pose_interfaces/PoseDetection[] detections
+engineer_msg/PoseDetection[] detections

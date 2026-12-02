@@ -9,7 +9,7 @@ pose_detector:
     imgsz: 640
     conf_thres: 0.7
     iou_thres: 0.45
-    keypoint_confidence: 0.5 # 仅控制叠图；PnP 使用自身的点阈值
+    keypoint_confidence: 0.5 # 仅控制叠图；PnP 按北理约定使用 score > 0 的点
     max_image_age: 1.5 # 从采集到检测结果发布的最大年龄，s
     publish_debug_image: true
     jpeg_quality: 80

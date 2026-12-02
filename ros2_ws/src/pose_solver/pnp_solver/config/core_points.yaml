@@ -1,8 +1,5 @@
 # 来源：BIT_RM_eng_vision/src/pnp_solver_pkg/config/world_points.yaml
-# 原点按北理定义为兑换柱末端中心，轴向由下列点表达；尚待 2027 实物核对。
-# 例如 TL 在 +Y/+Z 侧，TR 在 -Y/+Z 侧；柱端面 X=99.9 mm。
-# 这是目标自身的几何坐标，不是机器人基座或相机坐标。
-# MIT 来源声明见 third_party/BIT_LICENSE。
+# 原点按开源定义为兑换柱末端中心，轴向由下列点表达，未实测
 units: mm
 points:
   TL: [99.9, 39.35, 39.35]

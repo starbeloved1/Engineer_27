@@ -3,7 +3,7 @@
 #include <array>
 #include <chrono>
 #include <memory>
-#include <engineer_mtc/msg/pick_status.hpp>
+#include <engineer_msg/msg/pick_status.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <rviz_common/panel.hpp>
 #include <std_srvs/srv/trigger.hpp>
@@ -26,7 +26,7 @@ public:
 
 private:
   using Trigger = std_srvs::srv::Trigger;
-  using Status = engineer_mtc::msg::PickStatus;
+  using Status = engineer_msg::msg::PickStatus;
   enum CommandIndex { Plan, PlanManual, PlanPlace, Execute, Next, Cancel, Replay, CommandCount };
   struct Command
   {

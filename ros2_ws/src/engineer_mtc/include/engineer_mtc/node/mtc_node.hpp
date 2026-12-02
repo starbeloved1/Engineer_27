@@ -5,7 +5,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
-#include <engineer_mtc/msg/pick_status.hpp>
+#include <engineer_msg/msg/pick_status.hpp>
 #include <geometry_msgs/msg/pose_array.hpp>
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <moveit/task_constructor/task.h>
@@ -14,7 +14,7 @@
 #include <mutex>
 #include <rclcpp_action/rclcpp_action.hpp>
 #include <sensor_msgs/msg/joint_state.hpp>
-#include <serial_driver/msg/hardware_status.hpp>
+#include <engineer_msg/msg/hardware_status.hpp>
 #include <std_msgs/msg/bool.hpp>
 #include <std_msgs/msg/u_int8.hpp>
 #include <std_srvs/srv/trigger.hpp>
@@ -34,7 +34,7 @@ public:
 
 private:
   using Trigger = std_srvs::srv::Trigger;
-  using Status = msg::PickStatus;
+  using Status = engineer_msg::msg::PickStatus;
   using Execute = moveit_task_constructor_msgs::action::ExecuteTaskSolution;
   using GoalHandle = rclcpp_action::ClientGoalHandle<Execute>;
 
@@ -110,7 +110,7 @@ private:
   /// 仅在执行或等待执行下一阶段时要求硬件控制权，纯规划和重播不参与。
   bool executionNeedsHardware();
   /// 缓存硬件反馈；控制权变化或反馈失效时请求取消当前任务
-  void updateHardware(serial_driver::msg::HardwareStatus::ConstSharedPtr message);
+  void updateHardware(engineer_msg::msg::HardwareStatus::ConstSharedPtr message);
 
   // 规划配置与输入缓存
   TaskSettings settings_;
@@ -127,7 +127,7 @@ private:
   geometry_msgs::msg::PoseArray::ConstSharedPtr vision_;
   geometry_msgs::msg::PoseStamped::ConstSharedPtr manual_;
   sensor_msgs::msg::JointState::ConstSharedPtr joints_;
-  serial_driver::msg::HardwareStatus::ConstSharedPtr hardware_;
+  engineer_msg::msg::HardwareStatus::ConstSharedPtr hardware_;
   double hardware_timeout_ = .1;
   std::chrono::steady_clock::time_point hardware_received_{};
 
@@ -159,7 +159,7 @@ private:
   rclcpp::Subscription<geometry_msgs::msg::PoseArray>::SharedPtr vision_sub_;
   rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr manual_sub_;
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joints_sub_;
-  rclcpp::Subscription<serial_driver::msg::HardwareStatus>::SharedPtr hardware_sub_;
+  rclcpp::Subscription<engineer_msg::msg::HardwareStatus>::SharedPtr hardware_sub_;
   rclcpp::Service<Trigger>::SharedPtr plan_service_, manual_service_, place_service_, execute_service_,
       next_service_, cancel_service_, replay_service_;
   rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr object_pub_, grasp_pub_,

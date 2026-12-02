@@ -7,7 +7,7 @@
 #include <hardware_interface/system_interface.hpp>
 #include <mutex>
 #include <rclcpp/rclcpp.hpp>
-#include <serial_driver/msg/hardware_status.hpp>
+#include <engineer_msg/msg/hardware_status.hpp>
 #include <std_msgs/msg/u_int8.hpp>
 #include <thread>
 
@@ -69,7 +69,7 @@ private:
   std::atomic<bool> running_{false};
   std::thread receive_worker_, transmit_worker_, status_worker_;
   rclcpp::Node::SharedPtr node_;
-  rclcpp::Publisher<msg::HardwareStatus>::SharedPtr status_pub_;
+  rclcpp::Publisher<engineer_msg::msg::HardwareStatus>::SharedPtr status_pub_;
   rclcpp::Publisher<std_msgs::msg::UInt8>::SharedPtr mode_pub_;
   rclcpp::Subscription<std_msgs::msg::UInt8>::SharedPtr mock_sub_;
 };
