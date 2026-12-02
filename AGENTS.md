@@ -36,7 +36,12 @@
 - `README.md`：总启动、集中配置、RViz 任务控制和辅助工具。
 - `build.sh`、`run.sh`、`config/1.json`：构建入口、总启动入口和启动配置；包内 YAML 保存算法、规划与硬件参数。
 - `ros2_ws/src/vision_nodes/README.md`：现有单矿取矿视觉链路，D435 图像／点云 → YOLO 或手动 ROI → 点云过滤与 ICP → 矿位姿输出。
-- `ros2_ws/src/vision_nodes/`：相机、检测、模型点云、配准、录像和公共视觉库的功能分组目录，各子包职责以源码和配置为准。
+- `ros2_ws/src/camera_driver/`：用户于 2026-12-02 要求独立出的共享相机／录像分组，与 `vision_nodes/`、`pose_solver/` 并列。内部保留 `camera_driver` 和 `video_recorder` 两个 ROS 包，分别位于同名子目录，分组本身不是包。两条视觉流程共用相机图像、内参、相机 TF 与录像，不复制相机驱动。
+- `ros2_ws/src/vision_nodes/`：取矿检测、模型点云、配准和公共视觉库的功能分组目录，相机／录像已移至并列的 `camera_driver/` 分组。各子包职责以源码和配置为准。
+- 相机共享配置现位于 `ros2_ws/src/camera_driver/camera_driver/config/camera.yaml`。迁移不改变包名、节点名、话题、图像参数和录像行为，`camera_config` 与 JSON 录像参数覆盖仍沿用现有入口。
+- 用户于 2026-12-02 要求录像改为旁路：`run.sh` 中 `video_recorder` 只加入统一清理列表，不加入核心退出监测列表。录像正常／异常退出不停止主链路；核心 launch 退出、Ctrl+C 或总入口退出时仍统一关闭录像。适用于取矿、兑矿和比赛组合；仅启动录像时随其自身结束。录像 launch 的 Shutdown 仅结束自身旁路 launch，不触发核心停机。
+- 旁路验证：录像包构建通过；18 项隔离替身进程测试通过，覆盖录像退出码 0／7／SIGKILL、各模式核心故障、Ctrl+C 统一退出及仅录像运行；未启动真实相机、串口或机械臂。回归入口为 `tools/internal/tests/test_run_supervision.py`。
+- 2026-12-02 相机分组迁移验证：两个包构建通过，迁移的 13 个源码／配置文件哈希一致；两条视觉流程配置合并、安装资源与启动参数解析通过；合成 RGB 图像录制并回读 12 帧 MP4，验证新位置的录像目录解析、30 FPS 配置读取、尺寸及通道转换。未启动真实相机、串口或机械臂，不替代车测。
 - `ros2_ws/src/pose_solver/`：用户于 2026-12-02 确定的兑矿视觉功能分组，与 `vision_nodes/` 并列，本身不是包。包含两个 Python 包：`pose_detector` 做 YOLO 关键点检测，`pnp_solver` 做配对、PnP、质量检查和包内 TF。用户明确暂不独立划分 `pose_transform` 包。
 - `ros2_ws/src/pose_interfaces/`：按用户要求在 `pose_solver/` 外独立定义消息，供检测、PnP 及后续任务共用。包含 `Keypoint2D`、`PoseDetection`、`PoseDetectionArray`、`CorePose`、`CorePoseArray`；接口包不依赖具体检测／解算实现。
 - `ros2_ws/src/engineer_mtc/README.md`：MTC 任务与服务；`src/pick/` 是取矿，`src/place/` 是暂不可用的放矿／存矿代码，`src/node/` 为业务入口和执行，`src/shared/` 为共享实现。

@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, EmitEvent, RegisterEventHandler
+from launch.actions import DeclareLaunchArgument, EmitEvent, LogInfo, RegisterEventHandler
 from launch.event_handlers import OnProcessExit
 from launch.events import Shutdown
 from launch.substitutions import LaunchConfiguration
@@ -22,6 +22,7 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('camera_config', default_value=str(camera_share / 'config/camera.yaml')),
         RegisterEventHandler(OnProcessExit(target_action=node,
-            on_exit=[EmitEvent(event=Shutdown(reason='RGB recorder exited'))])),
+            on_exit=[LogInfo(msg='录像节点已退出（旁路，不触发主链路故障停机）'),
+                     EmitEvent(event=Shutdown(reason='RGB recorder exited'))])),
         node,
     ])

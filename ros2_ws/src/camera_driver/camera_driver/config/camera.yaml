@@ -24,7 +24,7 @@
     pointcloud__neon_.ordered_pc: false
     publish_tf: true
 
-# 独立录制节点
+# 旁路录制节点
 /video_recorder:
   ros__parameters:
     video: false

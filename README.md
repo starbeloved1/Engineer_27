@@ -1,3 +1,17 @@
+## 视觉目录结构
+
+相机和录像由独立的共享分组提供，取矿与兑矿并列消费相机输入：
+
+```text
+ros2_ws/src/
+├── camera_driver/        # 共享：内部 camera_driver、video_recorder 两个 ROS 包
+├── vision_nodes/         # 取矿：YOLO／手动 ROI → 点云与 ICP → 矿位姿
+├── pose_solver/          # 兑矿：YOLO 关键点 → PnP／包内 TF → 核心位姿
+└── pose_interfaces/      # 兑矿公共消息定义
+```
+
+相机配置、录像方式及独立启动方法见 [共享分组说明](ros2_ws/src/camera_driver/README.md)。目录迁移后 ROS 包名和原有话题保持不变；集中配置读取 `ros2_ws/src/camera_driver/camera_driver/config/camera.yaml`。
+
 ## 兑矿视觉定位
 
 `ros2_ws/src/pose_solver/` 是兑矿视觉功能分组，包含 `pose_detector`（YOLO 关键点）和 `pnp_solver`（配对、PnP、包内 TF）。公共消息独立放在外部 `ros2_ws/src/pose_interfaces/`，不单独划分 TF 包。模型来自 `model/pose.pt`，检测运行时使用参数一致的 `model/pose_inference.pt`。输入输出及各包职责见 [分组说明](ros2_ws/src/pose_solver/README.md)。
@@ -34,6 +48,8 @@ Jetson 运行 `./run.sh mode:=mtc use_rviz:=false`，Ubuntu 22.04 电脑运行 `
 `debug: true` 时，`mode` 选择 `mtc`、`vision` 或 `pose`。`use_rviz` 控制机械臂 RViz，四个 `start_*` 开关用于视觉模式。`start_icp` 在取矿视觉的 `start_detector` 开启时生效；兑矿 `pose` 模式的 `start_detector` 同时控制检测与 PnP，`start_icp` 不使用。省略 `debug` 时默认开启。
 
 `debug: false` 时，同时启动硬件控制、MoveIt、MTC、相机、检测、模型点云、ICP、Foxglove Bridge 和录像节点，RViz 仍由 `use_rviz` 控制。此时使用各包默认 YAML 和节点默认解释器，其余 JSON 启动字段及其命令行覆盖跳过。录像是否保存视频由相机 YAML 的 `video` 控制，硬件选择由串口 YAML 的 `use_mock_hardware` 控制，运动由 MTC 执行服务触发。
+
+录像作为旁路进程运行：录像节点或其 launch 退出时只停止录制，不触发主链路停机。相机、检测、解算及运动相关核心进程仍按原规则监测，任一核心 launch 退出时统一关闭整套系统。用户按 Ctrl+C 时也会统一关闭录像，让节点正常释放视频文件。该规则同时适用于 `vision`、`pose` 和 `debug:false` 比赛组合；关闭全部核心启动开关、仅运行录像时，启动器随录像进程自身结束。
 
 可以添加 `hardware_config`、`controller_config`、`sim_config`、`mtc_config`、`camera_config`、`vision_config`、`foxglove_config` 和 `yolo_python` 字符串字段，指定配置文件或 Python 路径。JSON 中的相对路径以 JSON 所在目录为基准，字段设为 `null` 或省略时沿用启动默认值。各包 YAML 保存硬件选择、算法和规划参数。
 

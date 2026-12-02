@@ -25,7 +25,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 PARAMETER_FILES = {
     "mtc_config": ["ros2_ws/src/engineer_mtc/config/engineer_mtc.yaml"],
     "hardware_config": ["ros2_ws/src/serial_driver/config/serial_driver.yaml"],
-    "camera_config": ["ros2_ws/src/vision_nodes/camera_driver/config/camera.yaml"],
+    "camera_config": ["ros2_ws/src/camera_driver/camera_driver/config/camera.yaml"],
     "pose_config": [
         "ros2_ws/src/pose_solver/pose_detector/config/pose_detector.yaml",
         "ros2_ws/src/pose_solver/pnp_solver/config/pnp_solver.yaml",
