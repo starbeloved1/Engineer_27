@@ -1,18 +1,17 @@
 # pnp_solver
 
-C++ ROS 2 包，接收 Python `pose_detector` 的关键点，输出科技核心自身的完整位姿。负责关键点滤波、两类特征配对、二维／三维点对应、PnP 与包内 TF；不加载 YOLO 模型。
+C++ ROS 2 包，接收 Python `pose_detector` 的关键点，输出兑换柱原点位置与轴向姿态。负责关键点滤波、两类特征配对、二维／三维点对应、PnP 与包内 TF；不加载 YOLO 模型。
 
 | 输入／输出 | 话题 | 类型 |
 | --- | --- | --- |
 | 输入 | `/pose_solver/detections` | `engineer_msg/PoseDetectionArray` |
 | 输入 | `/camera/camera/color/camera_info` | `sensor_msgs/CameraInfo` |
 | 输入 | `/tf`、`/tf_static` | 已有机器人／相机 TF |
-| 输出 | `/pose_solver/core_observations_camera` | `engineer_msg/CorePoseArray`，相机光学系 |
 | 输出 | `/pose_solver/core_observations` | `engineer_msg/CorePoseArray`，目标参考系 |
-| 输出 | `/pose_solver/core_poses` | `geometry_msgs/PoseArray`，只包含转换后有效位姿 |
+| 输出 | `/pose_solver/object_poses` | `geometry_msgs/PoseArray`，只包含转换后有效轴向位姿 |
 | 输出 | `/pnp_solver/diagnostics` | `diagnostic_msgs/DiagnosticArray` |
 
-位置单位 m，姿态为单位四元数 xyzw，表示核心自身原点；不附加 TCP、持矿或末端偏移。消息类型与原 Python 包一致。
+位置单位 m，原点仍为配置定义的兑换柱末端中心；姿态为以目标 +Z 表达柱轴方向的单位四元数 xyzw，不保留绕柱轴的转角。不附加 TCP、持矿或末端偏移。
 
 ## 目录与职责
 
@@ -51,9 +50,13 @@ pnp_solver/
 
 `config/core_points.yaml` 暂用北理几何。内部按原算法使用 mm，发布时转 m；也接受声明 `units: m` 的配置。原点为兑换柱末端中心，TL 在 +Y/+Z 侧、TR 在 −Y/+Z 侧，几何和实物对应关系待核对。四个共面点仍可能存在姿态歧义；沿用开源算法不代表消除这种限制。
 
+PnP 内部仍按原始几何求完整旋转；四个 pillar 角点位于 X=99.9 mm 平面，输出柱轴默认取原始几何 +X。`object_axis_xyz: [1.0, 0.0, 0.0]` 指定这根轴在原始几何坐标系中的方向，节点会归一化；反向可设为 `[-1.0, 0.0, 0.0]`，零向量或非有限数会被拒绝。
+
+完成采集时刻的 TF 转换后，将柱轴变换到目标参考系，再构造目标参考系 +Z 到该轴向的最短旋转，与取矿的轴向姿态构造方式一致。原点位置不变，`CorePoseArray` 与 `PoseArray` 使用相同的轴向姿态。点数、内点数和重投影误差仍对应轴向简化前的完整 PnP 解。
+
 项目适配包括：从相机话题读取内参；将现有消息转为算法内部结构；拒绝非法输入；在异常、无目标、断流、内参或坐标系变化时清空滤波历史。可见位图继续按模型 12 点顺序，bit4 不使用，与北理串口的紧凑 11 位排列不同。
 
-TF 在 `pnp_solver_node.cpp` 中处理。`target_frame` 默认 `camera_link`，可改为 `base_link` 或留空保持光学系。严格查询图像采集时间的 TF；失败时保留相机系有效结果，目标系标记无效，PoseArray 清空。不复制北理 IMU、固定相机平移、40 mm 执行偏移或串口模块。
+TF 在 `pnp_solver_node.cpp` 中处理。`target_frame` 默认 `camera_link`，可改为 `base_link` 或留空保持光学系。严格查询图像采集时间的 TF；失败时目标系观测标记无效，PoseArray 清空。光学系解算结果仅作为内部中间数据。不复制北理 IMU、固定相机平移、40 mm 执行偏移或串口模块。
 
 无目标、输入异常和断流会撤销结果，保留原采集时间。`CorePoseArray` 保留失败候选及说明；PoseArray 只含转换后有效候选。消费者仍须检查时间戳，不能把旧位姿当作持续有效。
 

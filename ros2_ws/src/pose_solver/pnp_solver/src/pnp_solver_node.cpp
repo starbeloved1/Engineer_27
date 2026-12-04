@@ -49,6 +49,19 @@ geometry_msgs::msg::Pose toPose(const PoseEstimate& estimate)
   pose.orientation = tf2::toMsg(q);
   return pose;
 }
+
+geometry_msgs::msg::Pose axisPose(geometry_msgs::msg::Pose pose, const cv::Vec3d& object_axis)
+{
+  const auto& orientation = pose.orientation;
+  const tf2::Quaternion rotation(orientation.x, orientation.y, orientation.z, orientation.w);
+  const auto axis = tf2::quatRotate(rotation,
+      tf2::Vector3(object_axis[0], object_axis[1], object_axis[2])).normalized();
+  // 与取矿 zAxisPose 一样，只保留目标轴向；在最终参考系中构造 +Z 到轴向的最短旋转。
+  auto q = tf2::shortestArcQuat(tf2::Vector3(0, 0, 1), axis);
+  q.normalize();
+  pose.orientation = tf2::toMsg(q);
+  return pose;
+}
 }  // namespace
 
 PnpSolverNode::PnpSolverNode(const rclcpp::NodeOptions& options) : Node("pnp_solver", options)
@@ -61,19 +74,27 @@ PnpSolverNode::PnpSolverNode(const rclcpp::NodeOptions& options) : Node("pnp_sol
   pair_iou_ = declare_parameter("pair_iou_threshold", 0.3);
   tf_timeout_ = declare_parameter("tf_timeout", 0.05);
   target_frame_ = declare_parameter<std::string>("target_frame", "camera_link");
+  const auto axis = declare_parameter<std::vector<double>>("object_axis_xyz", {1.0, 0.0, 0.0});
+  if (axis.size() != 3 || !std::all_of(axis.begin(), axis.end(),
+      [](double value) { return std::isfinite(value); }))
+    throw std::invalid_argument("object_axis_xyz 须为原始几何坐标系中的三个有限数");
+  object_axis_ = cv::Vec3d(axis[0], axis[1], axis[2]);
+  const double axis_length = cv::norm(object_axis_);
+  if (!std::isfinite(axis_length) || axis_length < 1e-9)
+    throw std::invalid_argument("object_axis_xyz 不能是零向量");
+  object_axis_ /= axis_length;
   const auto detection_topic = declare_parameter<std::string>("detection_topic", "/pose_solver/detections");
   const auto info_topic = declare_parameter<std::string>("camera_info_topic", "/camera/camera/color/camera_info");
-  const auto raw_topic = declare_parameter<std::string>("camera_pose_topic", "/pose_solver/core_observations_camera");
   const auto output_topic = declare_parameter<std::string>("output_topic", "/pose_solver/core_observations");
-  const auto pose_topic = declare_parameter<std::string>("pose_topic", "/pose_solver/core_poses");
+  const auto pose_topic = declare_parameter<std::string>("pose_topic", "/pose_solver/object_poses");
   if (!std::isfinite(max_age_) || max_age_ <= 0 || !std::isfinite(pair_iou_) || pair_iou_ <= 0 ||
       pair_iou_ > 1 || !std::isfinite(tf_timeout_) || tf_timeout_ < 0 || detection_topic.empty() ||
-      info_topic.empty() || raw_topic.empty() || output_topic.empty() || pose_topic.empty())
+      info_topic.empty() || output_topic.empty() || pose_topic.empty())
     throw std::invalid_argument("时效、配对、TF 超时或话题配置无效");
   std::set<std::string> outputs;
-  for (const auto& topic : {raw_topic, output_topic, pose_topic})
+  for (const auto& topic : {output_topic, pose_topic})
     outputs.insert(get_node_topics_interface()->resolve_topic_name(topic));
-  if (outputs.size() != 3) throw std::invalid_argument("三个位姿输出必须使用不同话题");
+  if (outputs.size() != 2) throw std::invalid_argument("完整观测与简化位姿输出必须使用不同话题");
   SolverSettings settings;
   settings.iterations = declare_parameter("ransac_iterations", 3000);
   settings.reprojection_error = declare_parameter("ransac_reprojection_error", 3.5);
@@ -86,7 +107,6 @@ PnpSolverNode::PnpSolverNode(const rclcpp::NodeOptions& options) : Node("pnp_sol
   filter_ = std::make_unique<KeypointFilter>(window, points);
   tf_buffer_ = std::make_unique<tf2_ros::Buffer>(get_clock());
   tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
-  raw_pub_ = create_publisher<Observations>(raw_topic, 1);
   observation_pub_ = create_publisher<Observations>(output_topic, 1);
   pose_pub_ = create_publisher<geometry_msgs::msg::PoseArray>(pose_topic, 1);
   status_pub_ = create_publisher<diagnostic_msgs::msg::DiagnosticArray>("~/diagnostics", 1);
@@ -96,7 +116,7 @@ PnpSolverNode::PnpSolverNode(const rclcpp::NodeOptions& options) : Node("pnp_sol
       [this](Detections::ConstSharedPtr message) { onDetections(message); });
   timer_ = create_wall_timer(std::chrono::duration<double>(std::min(0.2, max_age_ / 2)),
                              [this]() { watchdog(); });
-  RCLCPP_INFO(get_logger(), "关键点 → 北理滤波／配对／PnP → 包内 TF，目标系=%s，无 TCP 偏移",
+  RCLCPP_INFO(get_logger(), "关键点 → 北理滤波／配对／PnP → 包内 TF／轴向 Z，目标系=%s，无 TCP 偏移",
               target_frame_.empty() ? "沿用光学系" : target_frame_.c_str());
 }
 
@@ -187,11 +207,11 @@ void PnpSolverNode::publish(Observations raw, double processing_ms)
   auto output = transform(raw);
   if (!fresh(raw.header))
   {
-    invalidate(raw, "观测已过期或时间异常");
-    invalidate(output, raw.message);
+    invalidate(output, "观测已过期或时间异常");
     filter_->reset();
   }
-  raw_pub_->publish(raw);
+  for (auto& core : output.cores)
+    if (core.valid) core.pose = axisPose(core.pose, object_axis_);
   observation_pub_->publish(output);
   geometry_msgs::msg::PoseArray poses;
   poses.header = output.header;

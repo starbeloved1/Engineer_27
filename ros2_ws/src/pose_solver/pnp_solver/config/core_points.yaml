@@ -1,5 +1,5 @@
 # 来源：BIT_RM_eng_vision/src/pnp_solver_pkg/config/world_points.yaml
-# 原点按开源定义为兑换柱末端中心，轴向由下列点表达，未实测
+# 原点定义为兑换柱末端中心，轴向由下列点表达
 units: mm
 points:
   TL: [99.9, 39.35, 39.35]

@@ -38,6 +38,7 @@ private:
   std::optional<CameraInfo> camera_;
   cv::Matx33d camera_matrix_;
   cv::Mat distortion_;
+  cv::Vec3d object_axis_;
   double max_age_, pair_iou_, tf_timeout_;
   std::string target_frame_;
   std::optional<std_msgs::msg::Header> last_header_;
@@ -46,7 +47,7 @@ private:
   bool expired_{true};
   std::unique_ptr<tf2_ros::Buffer> tf_buffer_;
   std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
-  rclcpp::Publisher<Observations>::SharedPtr raw_pub_, observation_pub_;
+  rclcpp::Publisher<Observations>::SharedPtr observation_pub_;
   rclcpp::Publisher<geometry_msgs::msg::PoseArray>::SharedPtr pose_pub_;
   rclcpp::Publisher<diagnostic_msgs::msg::DiagnosticArray>::SharedPtr status_pub_;
   rclcpp::Subscription<CameraInfo>::SharedPtr info_sub_;

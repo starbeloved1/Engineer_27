@@ -23,7 +23,7 @@ ros2_ws/src/
 
 这是独立视觉定位入口，不启动机械臂运动。`debug:false` 仍沿用既有取矿比赛启动组合。
 
-检测输出 `/pose_solver/detections`；PnP 保留相机光学系 `/pose_solver/core_observations_camera`，并通过包内 TF 输出 `/pose_solver/core_observations`。默认目标系为 `camera_link`，可在配置中改为 `base_link`；`/pose_solver/core_poses` 是只保留转换后有效目标的 `PoseArray`。各结果保留图像采集时间，位置单位 m，朝向为四元数。
+检测输出 `/pose_solver/detections`；PnP 通过包内 TF 输出目标参考系观测 `/pose_solver/core_observations`。默认目标系为 `camera_link`，可在配置中改为 `base_link`；`/pose_solver/object_poses` 是只保留转换后有效目标的 `PoseArray`。两份结果均保留柱端原点和图像采集时间，位置单位 m，朝向为以 +Z 表达柱轴的单位四元数，不保留绕柱轴的转角。`object_axis_xyz` 默认选择原始几何的 +X 为柱轴正向。光学系完整 PnP 位姿仅在包内使用。
 
 ## 公共消息
 
