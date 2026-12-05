@@ -6,6 +6,7 @@
 #include <moveit/task_constructor/solvers.h>
 #include <moveit/task_constructor/stages.h>
 #include <moveit/task_constructor/task.h>
+#include <functional>
 
 // 封装常用的MTC命令
 namespace engineer_mtc
@@ -20,7 +21,8 @@ public:
   /// 创建空接触对集合。
   ContactPairs() = default;
   /// 从 baseline 记录 object 与 others 之间的碰撞许可。
-  ContactPairs(const CollisionMatrix &baseline, std::string object, std::vector<std::string> others);
+  ContactPairs(const CollisionMatrix &baseline, std::string object,
+               std::vector<std::string> others);
   /// 在给定矩阵中放行本集合的接触对。
   void allow(CollisionMatrix &matrix) const;
   /// 在给定矩阵中恢复本集合记录的原许可。
@@ -38,10 +40,12 @@ private:
   std::vector<Entry> entries_;
 };
 
-/// 放行给定连杆之间及其与场景物体之间的碰撞。
-void relaxPickCollisions(CollisionMatrix &matrix, const std::vector<std::string> &links,const std::vector<std::string> &objects);
-/// 记录持矿与机器人连杆、槽内接触物体的原碰撞许可
-ContactPairs carriedPlaceContacts(const CollisionMatrix &baseline, const TaskSettings &settings,std::vector<std::string> links);
+/// 无运动的 ACM 更新节点；反向传播时使用显式逆操作，支持 Connect 两侧的规划。
+/// 仅更新许可，不额外检查恢复后的端点，沿用原阶段结束时的恢复语义。
+using CollisionUpdate =
+    std::function<void(CollisionMatrix &, const planning_scene::PlanningScene &)>;
+std::unique_ptr<mtc::Stage> collisionUpdate(const std::string &name, CollisionUpdate forward,
+                                            CollisionUpdate backward);
 
 struct MotionStages
 {
@@ -54,21 +58,25 @@ struct MotionStages
 };
 
 /// 创建已加载机器人模型与组配置的 Task，model 为空时从节点加载
-std::unique_ptr<mtc::Task> makeTask(const rclcpp::Node::SharedPtr &node, const TaskSettings &settings,
-                                    const std::string &name,
+std::unique_ptr<mtc::Task> makeTask(const rclcpp::Node::SharedPtr &node,
+                                    const TaskSettings &settings, const std::string &name,
                                     const moveit::core::RobotModelConstPtr &model = {});
 /// 创建读取当前机器人状态并检查关节范围的阶段
 std::unique_ptr<mtc::stages::PredicateFilter> currentState();
 /// 创建夹爪运动阶段，close 为 true 时闭合，为 false 时打开
 std::unique_ptr<mtc::stages::MoveTo> gripperMove(const MotionStages &motion, bool close);
 /// 创建名为 name 的机械臂连接阶段，使用 OMPL 规划器
-std::unique_ptr<mtc::stages::Connect> armConnect(const MotionStages &motion, const std::string &name);
+std::unique_ptr<mtc::stages::Connect> armConnect(const MotionStages &motion,
+                                                 const std::string &name);
 /// 创建沿基座下 direction 移动 distance 米的直线阶段
-std::unique_ptr<mtc::stages::MoveRelative> relativeMove(const MotionStages &motion, const std::string &name,
-                                                        const Eigen::Vector3d &direction, double distance,
-                                                        bool backward = false);
+std::unique_ptr<mtc::stages::MoveRelative> relativeMove(const MotionStages &motion,
+                                                        const std::string &name,
+                                                        const Eigen::Vector3d &direction,
+                                                        double distance, bool backward = false);
 /// 基于 monitor 的场景为基座下 link_6 目标生成IK候选，pick 选择取矿候选数
-std::unique_ptr<mtc::stages::ComputeIK> contactIK(const MotionStages &motion, mtc::Stage &monitor, const std::string &name,const Eigen::Isometry3d &goal, bool pick = false);
+std::unique_ptr<mtc::stages::ComputeIK> contactIK(const MotionStages &motion, mtc::Stage &monitor,
+                                                  const std::string &name,
+                                                  const Eigen::Isometry3d &goal, bool pick = false);
 
 std::string storedObjectId(const std::string &active_id);
 } // namespace engineer_mtc

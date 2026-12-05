@@ -26,28 +26,29 @@ add_library(grasp_geometry src/shared/grasp_geometry.cpp)
 target_include_directories(grasp_geometry PUBLIC include)
 target_link_libraries(grasp_geometry PUBLIC Eigen3::Eigen)
 ament_target_dependencies(grasp_geometry PUBLIC geometry_msgs)
-add_executable(engineer_mtc_node
-  src/main.cpp
+add_library(engineer_mtc_core STATIC
   src/node/mtc_node.cpp
   src/shared/vision_target_buffer.cpp
+  src/pick/planner.cpp
+  src/pick/execution.cpp
   src/pick/task.cpp
+  src/place/planner.cpp
+  src/place/execution.cpp
   src/place/task.cpp
   src/shared/motion_stages.cpp
   src/node/task_executor.cpp
-  src/pick/stage_1.cpp
-  src/pick/stage_2.cpp
-  src/pick/stage_3.cpp
-  src/place/stage_4.cpp
-  src/place/stage_5.cpp
-  src/place/stage_6.cpp
   src/shared/energy_scene.cpp
-  src/node/preview_markers.cpp
+  src/node/target_processor.cpp
+  src/node/task_planner.cpp
+  src/node/mtc_feedback.cpp
 )
-target_include_directories(engineer_mtc_node PRIVATE include)
-ament_target_dependencies(engineer_mtc_node rclcpp geometry_msgs visualization_msgs sensor_msgs std_srvs moveit_msgs
+target_include_directories(engineer_mtc_core PUBLIC include)
+ament_target_dependencies(engineer_mtc_core PUBLIC rclcpp geometry_msgs visualization_msgs sensor_msgs std_srvs moveit_msgs
   moveit_core moveit_task_constructor_msgs moveit_task_constructor_core tf2_ros tf2_eigen std_msgs rclcpp_action
   moveit_ros_planning_interface urdf ament_index_cpp engineer_msg)
-target_link_libraries(engineer_mtc_node grasp_geometry)
+target_link_libraries(engineer_mtc_core PUBLIC grasp_geometry)
+add_executable(engineer_mtc_node src/main.cpp)
+target_link_libraries(engineer_mtc_node engineer_mtc_core)
 install(TARGETS engineer_mtc_node DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
 ament_package()

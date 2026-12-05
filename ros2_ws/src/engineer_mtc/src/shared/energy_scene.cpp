@@ -10,10 +10,13 @@ namespace engineer_mtc
 
 // 读取urdf
 EnergyScene::EnergyScene(const std::string &path, const std::string &id, const std::string &frame)
-  : service_node_(std::make_shared<rclcpp::Node>(
-        "engineer_mtc_scene_client", rclcpp::NodeOptions()
-          .use_global_arguments(false).start_parameter_services(false).start_parameter_event_publisher(false))),
-    scene_client_(service_node_->create_client<moveit_msgs::srv::GetPlanningScene>("/get_planning_scene"))
+    : service_node_(std::make_shared<rclcpp::Node>("engineer_mtc_scene_client",
+                                                   rclcpp::NodeOptions()
+                                                       .use_global_arguments(false)
+                                                       .start_parameter_services(false)
+                                                       .start_parameter_event_publisher(false))),
+      scene_client_(
+          service_node_->create_client<moveit_msgs::srv::GetPlanningScene>("/get_planning_scene"))
 {
   urdf::Model model;
   if (!model.initFile(path))
@@ -113,9 +116,11 @@ moveit_msgs::msg::AllowedCollisionMatrix EnergyScene::readCollisionMatrix()
   if (!scene_client_->wait_for_service(timeout))
     throw std::runtime_error("规划场景不可用，无法读取碰撞矩阵");
   auto request = std::make_shared<moveit_msgs::srv::GetPlanningScene::Request>();
-  request->components.components = moveit_msgs::msg::PlanningSceneComponents::ALLOWED_COLLISION_MATRIX;
+  request->components.components =
+      moveit_msgs::msg::PlanningSceneComponents::ALLOWED_COLLISION_MATRIX;
   auto future = scene_client_->async_send_request(request);
-  if (rclcpp::spin_until_future_complete(service_node_, future, timeout) != rclcpp::FutureReturnCode::SUCCESS)
+  if (rclcpp::spin_until_future_complete(service_node_, future, timeout) !=
+      rclcpp::FutureReturnCode::SUCCESS)
   {
     scene_client_->remove_pending_request(future);
     throw std::runtime_error("读取碰撞矩阵超时");
@@ -129,37 +134,6 @@ moveit_msgs::msg::AllowedCollisionMatrix EnergyScene::collisionMatrix()
   return readCollisionMatrix();
 }
 
-void EnergyScene::setContacts(std::initializer_list<std::reference_wrapper<const ContactPairs>> contacts,
-                              bool allow)
-{
-  std::lock_guard<std::mutex> lock(mutex_);
-  const auto current = readCollisionMatrix();
-  CollisionMatrix matrix(current);
-  for (const ContactPairs &pairs : contacts)
-    if (allow)
-      pairs.allow(matrix);
-    else
-      pairs.restore(matrix);
-  moveit_msgs::msg::AllowedCollisionMatrix updated;
-  matrix.getMessage(updated);
-  if (updated != current)
-    applyCollisionMatrix(updated);
-}
-
-void EnergyScene::allowPickCollisions(const std::vector<std::string> &links,
-                                     const moveit_msgs::msg::AllowedCollisionMatrix &baseline)
-{
-  std::lock_guard<std::mutex> lock(mutex_);
-  auto objects = scene_.getKnownObjectNames();
-  // 拔离时矿已附着，不再出现在世界物体列表中。
-  objects.push_back(model_.id);
-  CollisionMatrix matrix(baseline);
-  relaxPickCollisions(matrix, links, objects);
-  moveit_msgs::msg::AllowedCollisionMatrix relaxed;
-  matrix.getMessage(relaxed);
-  applyCollisionMatrix(relaxed);
-}
-
 void EnergyScene::setCollisionMatrix(const moveit_msgs::msg::AllowedCollisionMatrix &matrix)
 {
   std::lock_guard<std::mutex> lock(mutex_);
@@ -170,6 +144,15 @@ void EnergyScene::applyCollisionMatrix(const moveit_msgs::msg::AllowedCollisionM
 {
   moveit_msgs::msg::PlanningScene diff;
   diff.allowed_collision_matrix = matrix;
+  if (diff.allowed_collision_matrix.entry_names.empty())
+  {
+    CollisionMatrix explicit_matrix(matrix);
+    for (size_t i = 0; i < matrix.default_entry_names.size(); ++i)
+      explicit_matrix.setEntry(matrix.default_entry_names[i], matrix.default_entry_names[i],
+                               matrix.default_entry_values.at(i));
+    explicit_matrix.setEntry(model_.header.frame_id, model_.header.frame_id, false);
+    explicit_matrix.getMessage(diff.allowed_collision_matrix);
+  }
   diff.is_diff = true;
   diff.robot_state.is_diff = true;
   if (!scene_.applyPlanningScene(diff))

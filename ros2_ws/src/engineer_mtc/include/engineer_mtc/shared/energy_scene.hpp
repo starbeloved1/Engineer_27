@@ -4,16 +4,12 @@
 #include <moveit_msgs/msg/collision_object.hpp>
 #include <moveit_msgs/srv/get_planning_scene.hpp>
 #include <rclcpp/rclcpp.hpp>
-#include <functional>
-#include <initializer_list>
 #include <string>
 #include <mutex>
 #include <vector>
 
 namespace engineer_mtc
 {
-class ContactPairs;
-
 /// 管理矿和碰撞场景
 class EnergyScene
 {
@@ -34,13 +30,8 @@ public:
   void checkStorage(const std::string &stored_id, const std::vector<std::string> &contact_objects);
   /// 读取当前规划场景的碰撞矩阵。
   moveit_msgs::msg::AllowedCollisionMatrix collisionMatrix();
-  /// 在 baseline 基础上放宽给定连杆与场景物体的取矿碰撞许可。
-  void allowPickCollisions(const std::vector<std::string> &links,
-                           const moveit_msgs::msg::AllowedCollisionMatrix &baseline);
   /// 将给定碰撞矩阵应用到规划场景。
   void setCollisionMatrix(const moveit_msgs::msg::AllowedCollisionMatrix &matrix);
-  /// allow 为 true 时放行给定接触对，为 false 时恢复各对原许可。
-  void setContacts(std::initializer_list<std::reference_wrapper<const ContactPairs>> contacts, bool allow);
 
 private:
   /// 通过场景服务读取碰撞矩阵，调用方持有 mutex_。

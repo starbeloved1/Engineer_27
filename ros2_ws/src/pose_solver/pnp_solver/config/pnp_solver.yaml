@@ -5,9 +5,9 @@ pnp_solver:
     camera_info_topic: /camera/camera/color/camera_info
     output_topic: /pose_solver/core_observations
     pose_topic: /pose_solver/object_poses
-    target_frame: camera_link # 包内 TF；需要 base_link 时使用已有机器人 TF
+    target_frame: camera_link # 包内 TF
     object_axis_xyz: [1.0, 0.0, 0.0] # x转z
-    tf_timeout: 0.05 # s；仅查询采集时刻，失败不使用最新 TF 凑数
+    tf_timeout: 0.05 # s；仅查询采集时刻
     max_target_age: 1.5 # 从图像采集到最终输出的最大年龄，s
     filter_window_size: 3 # 逐关键点三帧均值
     filter_min_points: 4

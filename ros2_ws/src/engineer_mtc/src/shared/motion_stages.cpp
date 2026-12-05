@@ -10,9 +10,7 @@ namespace
 class ContactPose : public mtc::stages::GeneratePose
 {
 public:
-  ContactPose() : mtc::stages::GeneratePose("contact pose")
-  {
-  }
+  ContactPose() : mtc::stages::GeneratePose("contact pose") {}
 
   void compute() override
   {
@@ -32,24 +30,76 @@ public:
     spawn(std::move(state), 0.0);
   }
 };
+// 许可节点必须支持反向传播；普通 ModifyPlanningScene 会附加端点碰撞检查，
+// 这里保持原执行器仅恢复 ACM 的行为，运动轨迹仍由各求解器检查。
+class CollisionUpdateStage final : public mtc::PropagatingEitherWay
+{
+public:
+  CollisionUpdateStage(const std::string &name, CollisionUpdate forward, CollisionUpdate backward)
+      : PropagatingEitherWay(name), forward_(std::move(forward)), backward_(std::move(backward))
+  {
+  }
+  void computeForward(const mtc::InterfaceState &from) override
+  {
+    auto scene = from.scene()->diff();
+    mtc::SubTrajectory result;
+    result.setComment(name());
+    apply(*scene, forward_, result);
+    sendForward(from, mtc::InterfaceState(scene), std::move(result));
+  }
+  void computeBackward(const mtc::InterfaceState &to) override
+  {
+    auto scene = to.scene()->diff();
+    mtc::SubTrajectory result;
+    result.setComment(name());
+    apply(*scene, backward_, result);
+    sendBackward(mtc::InterfaceState(scene), to, std::move(result));
+  }
+
+private:
+  static void apply(planning_scene::PlanningScene &scene, const CollisionUpdate &update,
+                    mtc::SubTrajectory &result)
+  {
+    try
+    {
+      auto &matrix = scene.getAllowedCollisionMatrixNonConst();
+      update(matrix, scene);
+      // Humble 的序列化可能漏掉没有显式行的默认项，先补齐实际 link／物体的行。
+      auto names = scene.getRobotModel()->getLinkModelNames();
+      const auto objects = scene.getWorld()->getObjectIds();
+      names.insert(names.end(), objects.begin(), objects.end());
+      for (const auto &name : names)
+      {
+        collision_detection::AllowedCollision::Type type;
+        if (!matrix.hasEntry(name) && matrix.getDefaultEntry(name, type))
+          matrix.setEntry(name, name, type == collision_detection::AllowedCollision::ALWAYS);
+      }
+      // MoveIt 的场景差分仅在 entry_names 非空时应用 ACM；显式 false 自配对
+      // 让空／仅含默认项的恢复矩阵也能传输，不改变有效接触许可。
+      moveit_msgs::msg::AllowedCollisionMatrix message;
+      matrix.getMessage(message);
+      if (message.entry_names.empty())
+        matrix.setEntry(scene.getRobotModel()->getRootLinkName(),
+                        scene.getRobotModel()->getRootLinkName(), false);
+    }
+    catch (const std::exception &error)
+    {
+      result.markAsFailure(error.what());
+    }
+  }
+  CollisionUpdate forward_, backward_;
+};
 } // namespace
 
-void relaxPickCollisions(CollisionMatrix &matrix, const std::vector<std::string> &links,
-                         const std::vector<std::string> &objects)
+std::unique_ptr<mtc::Stage> collisionUpdate(const std::string &name, CollisionUpdate forward,
+                                            CollisionUpdate backward)
 {
-  for (size_t i = 0; i < links.size(); ++i)
-  {
-    matrix.setDefaultEntry(links[i], true);
-    for (size_t j = i + 1; j < links.size(); ++j)
-      matrix.setEntry(links[i], links[j], true);
-    for (const auto &object : objects)
-      matrix.setEntry(links[i], object, true);
-  }
+  return std::make_unique<CollisionUpdateStage>(name, std::move(forward), std::move(backward));
 }
 
 ContactPairs::ContactPairs(const CollisionMatrix &baseline, std::string object,
                            std::vector<std::string> others)
-  : object_(std::move(object))
+    : object_(std::move(object))
 {
   for (auto &other : others)
   {
@@ -79,25 +129,21 @@ void ContactPairs::restore(CollisionMatrix &matrix) const
       matrix.setEntry(object_, entry.other, predicate);
     }
     else
-      matrix.setEntry(object_, entry.other, entry.type == collision_detection::AllowedCollision::ALWAYS);
+      matrix.setEntry(object_, entry.other,
+                      entry.type == collision_detection::AllowedCollision::ALWAYS);
   }
 }
 
-ContactPairs carriedPlaceContacts(const CollisionMatrix &baseline, const TaskSettings &settings,
-                                  std::vector<std::string> links)
-{
-  links.insert(links.end(), settings.storage_contact_objects.begin(), settings.storage_contact_objects.end());
-  return ContactPairs(baseline, settings.object_id, std::move(links));
-}
-
 MotionStages::MotionStages(const rclcpp::Node::SharedPtr &node, const TaskSettings &config)
-  : settings(config), pipeline(std::make_shared<mtc::solvers::PipelinePlanner>(node, settings.pipeline)),
-    cartesian(std::make_shared<mtc::solvers::CartesianPath>()),
-    joints(std::make_shared<mtc::solvers::JointInterpolationPlanner>())
+    : settings(config),
+      pipeline(std::make_shared<mtc::solvers::PipelinePlanner>(node, settings.pipeline)),
+      cartesian(std::make_shared<mtc::solvers::CartesianPath>()),
+      joints(std::make_shared<mtc::solvers::JointInterpolationPlanner>())
 {
   pipeline->setPlannerId(settings.planner_id);
   pipeline->setProperty("num_planning_attempts", settings.max_ik_solutions);
-  for (const auto &planner : std::vector<mtc::solvers::PlannerInterfacePtr>{pipeline, cartesian, joints})
+  for (const auto &planner :
+       std::vector<mtc::solvers::PlannerInterfacePtr>{pipeline, cartesian, joints})
   {
     planner->setMaxVelocityScalingFactor(settings.velocity_scale);
     planner->setMaxAccelerationScalingFactor(settings.acceleration_scale);
@@ -105,8 +151,8 @@ MotionStages::MotionStages(const rclcpp::Node::SharedPtr &node, const TaskSettin
   cartesian->setStepSize(settings.cartesian_step);
 }
 
-std::unique_ptr<mtc::Task> makeTask(const rclcpp::Node::SharedPtr &node, const TaskSettings &settings,
-                                    const std::string &name,
+std::unique_ptr<mtc::Task> makeTask(const rclcpp::Node::SharedPtr &node,
+                                    const TaskSettings &settings, const std::string &name,
                                     const moveit::core::RobotModelConstPtr &robot_model)
 {
   // Humble normalizes even a leading slash in the Task namespace.
@@ -136,20 +182,23 @@ std::unique_ptr<mtc::Task> makeTask(const rclcpp::Node::SharedPtr &node, const T
 std::unique_ptr<mtc::stages::PredicateFilter> currentState()
 {
   auto current = std::make_unique<mtc::stages::CurrentState>("current state");
-  auto checked = std::make_unique<mtc::stages::PredicateFilter>("check current state", std::move(current));
-  checked->setPredicate([](const mtc::SolutionBase &solution, std::string &comment)
-  {
-    if (solution.end()->scene()->getCurrentState().satisfiesBounds())
-      return true;
-    comment = "当前状态超限";
-    return false;
-  });
+  auto checked =
+      std::make_unique<mtc::stages::PredicateFilter>("check current state", std::move(current));
+  checked->setPredicate(
+      [](const mtc::SolutionBase &solution, std::string &comment)
+      {
+        if (solution.end()->scene()->getCurrentState().satisfiesBounds())
+          return true;
+        comment = "当前状态超限";
+        return false;
+      });
   return checked;
 }
 
 std::unique_ptr<mtc::stages::MoveTo> gripperMove(const MotionStages &motion, bool close)
 {
-  auto stage = std::make_unique<mtc::stages::MoveTo>(close ? "close gripper" : "open gripper", motion.joints);
+  auto stage = std::make_unique<mtc::stages::MoveTo>(close ? "close gripper" : "open gripper",
+                                                     motion.joints);
   stage->setGroup(motion.settings.gripper_group);
   stage->setGoal(close ? "closed" : "open");
   mtc::TrajectoryExecutionInfo info;
@@ -158,7 +207,8 @@ std::unique_ptr<mtc::stages::MoveTo> gripperMove(const MotionStages &motion, boo
   return stage;
 }
 
-std::unique_ptr<mtc::stages::Connect> armConnect(const MotionStages &motion, const std::string &name)
+std::unique_ptr<mtc::stages::Connect> armConnect(const MotionStages &motion,
+                                                 const std::string &name)
 {
   auto stage = std::make_unique<mtc::stages::Connect>(
       name, mtc::stages::Connect::GroupPlannerVector{{motion.settings.group, motion.pipeline}});
@@ -194,9 +244,9 @@ std::unique_ptr<mtc::stages::MoveRelative> relativeMove(const MotionStages &moti
   return stage;
 }
 
-std::unique_ptr<mtc::stages::ComputeIK> contactIK(
-    const MotionStages &motion, mtc::Stage &monitor, const std::string &name,
-    const Eigen::Isometry3d &goal, bool pick)
+std::unique_ptr<mtc::stages::ComputeIK> contactIK(const MotionStages &motion, mtc::Stage &monitor,
+                                                  const std::string &name,
+                                                  const Eigen::Isometry3d &goal, bool pick)
 {
   auto pose = std::make_unique<ContactPose>();
   pose->setMonitoredStage(&monitor);
@@ -207,7 +257,8 @@ std::unique_ptr<mtc::stages::ComputeIK> contactIK(
   auto ik = std::make_unique<mtc::stages::ComputeIK>(name, std::move(pose));
   ik->setGroup(motion.settings.group);
   ik->setIKFrame(motion.settings.tip);
-  ik->setMaxIKSolutions(pick ? motion.settings.pick_max_ik_solutions : motion.settings.max_ik_solutions);
+  ik->setMaxIKSolutions(pick ? motion.settings.pick_max_ik_solutions
+                             : motion.settings.max_ik_solutions);
   ik->setMinSolutionDistance(.1);
   ik->setTimeout(std::min(1., motion.settings.planning_time * .2));
   ik->properties().configureInitFrom(mtc::Stage::INTERFACE, {"target_pose"});

@@ -124,9 +124,11 @@ void MtcPanel::updateStatus(const Status &status)
   status_ = status;
   status_received_ = true;
   const auto phase = status.phase < phase_names.size() ? phase_names[status.phase] : "未知状态";
-  status_label_->setText(QString("任务 %1 · 阶段 %2 · %3 · %4")
+  const char *task = status.task_type == Status::TASK_PICK ? "取矿" :
+                     status.task_type == Status::TASK_PLACE ? "存矿" : "无任务";
+  status_label_->setText(QString("%5 · 任务 %1 · 阶段 %2 · %3 · %4")
       .arg(static_cast<qulonglong>(status.task_id)).arg(status.stage)
-      .arg(phase).arg(QString::fromStdString(status.execution_mode)));
+      .arg(phase).arg(QString::fromStdString(status.execution_mode)).arg(task));
   detail_label_->setText(QString::fromStdString(status.message));
   updateControls();
 }
@@ -147,7 +149,7 @@ void MtcPanel::updateControls()
   const bool waiting = status_.phase == Status::WAITING_NEXT;
   const bool can_plan = status_received_ && !pending && !working && !waiting;
   const std::array<bool, CommandCount> allowed{
-      can_plan, can_plan, can_plan && status_.object_attached,
+      can_plan, can_plan, can_plan,
       status_received_ && !pending && status_.phase == Status::READY,
       status_received_ && !pending && waiting && status_.execution_mode == "step",
       pending || working || waiting || (status_received_ && status_.phase == Status::READY),

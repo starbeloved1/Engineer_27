@@ -1,4 +1,4 @@
-#include "engineer_mtc/node/mtc_node.hpp"
+#include "engineer_mtc/node/mtc_feedback.hpp"
 #include <visualization_msgs/msg/marker.hpp>
 
 namespace engineer_mtc
@@ -61,13 +61,58 @@ Marker label(const std::string &frame, int id, const Eigen::Vector3d &position, 
 }
 } // namespace
 
-void MtcNode::publishPreview(const Eigen::Isometry3d &start, const Eigen::Isometry3d &end, bool place)
+void MtcFeedback::setStatus(uint8_t phase, uint8_t stage, const std::string &detail)
 {
-  const auto &frame = settings_.base_frame;
+  {
+    std::lock_guard<std::mutex> l(runtime_.state_mutex_);
+    runtime_.status_.phase = phase;
+    runtime_.status_.stage = stage;
+    runtime_.status_.message = detail;
+  }
+  if (phase == Status::CANCELED)
+    clearPreview();
+  publishStatus();
+  RCLCPP_INFO(node_.get_logger(), "pick stage=%u phase=%u: %s", stage, phase, detail.c_str());
+}
+
+void MtcFeedback::publishStatus()
+{
+  Status m;
+  {
+    std::lock_guard<std::mutex> l(runtime_.state_mutex_);
+    runtime_.status_.header.stamp = node_.now();
+    runtime_.status_.header.frame_id = runtime_.settings_.base_frame;
+    m = runtime_.status_;
+  }
+  runtime_.status_pub_->publish(m);
+  std_msgs::msg::UInt8 stage;
+  stage.data = m.stage;
+  runtime_.stage_pub_->publish(stage);
+}
+
+void MtcFeedback::publishTargets(const GraspTargets &targets,
+                                 const builtin_interfaces::msg::Time &stamp)
+{
+  geometry_msgs::msg::PoseStamped m;
+  m.header.frame_id = runtime_.settings_.base_frame;
+  m.header.stamp = stamp;
+  m.pose = transformPose(targets.object_base);
+  runtime_.object_pub_->publish(m);
+  m.pose = transformPose(targets.grasp_tcp_base);
+  runtime_.grasp_pub_->publish(m);
+  m.pose = transformPose(targets.pregrasp_tip_base);
+  runtime_.pregrasp_pub_->publish(m);
+}
+
+void MtcFeedback::publishPreview(const Eigen::Isometry3d &start, const Eigen::Isometry3d &end,
+                                 bool place)
+{
+  const auto &frame = runtime_.settings_.base_frame;
   visualization_msgs::msg::MarkerArray preview;
   preview.markers.push_back(axes(frame, 0, start));
   preview.markers.push_back(axes(frame, 1, end));
-  preview.markers.push_back(label(frame, 2, start.translation(), place ? "Pre-storage" : "Pregrasp"));
+  preview.markers.push_back(
+      label(frame, 2, start.translation(), place ? "Pre-storage" : "Pregrasp"));
   preview.markers.push_back(label(frame, 3, end.translation(), place ? "Storage" : "Grasp"));
   auto arrow = marker(frame, 4, Marker::ARROW);
   arrow.points = {point(start.translation()), point(end.translation())};
@@ -78,15 +123,21 @@ void MtcNode::publishPreview(const Eigen::Isometry3d &start, const Eigen::Isomet
   arrow.color.g = place ? .85 : .60;
   arrow.color.b = place ? 1.0 : .15;
   preview.markers.push_back(std::move(arrow));
-  preview_pub_->publish(preview);
+  runtime_.preview_pub_->publish(preview);
 }
 
-void MtcNode::clearPreview()
+void MtcFeedback::clearPreview()
 {
-  auto clear = marker(settings_.base_frame, 0, Marker::ARROW);
+  auto clear = marker(runtime_.settings_.base_frame, 0, Marker::ARROW);
   clear.action = Marker::DELETEALL;
   visualization_msgs::msg::MarkerArray preview;
   preview.markers.push_back(std::move(clear));
-  preview_pub_->publish(preview);
+  runtime_.preview_pub_->publish(preview);
 }
+
+void MtcFeedback::publishTrajectory(const moveit_msgs::msg::DisplayTrajectory &trajectory)
+{
+  runtime_.display_pub_->publish(trajectory);
+}
+
 } // namespace engineer_mtc
