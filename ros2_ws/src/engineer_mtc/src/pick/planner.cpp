@@ -1,4 +1,5 @@
 #include "engineer_mtc/pick/planner.hpp"
+#include "engineer_mtc/node/parameters.hpp"
 #include "engineer_mtc/pick/task.hpp"
 #include "engineer_mtc/pick/execution.hpp"
 #include "engineer_mtc/node/mtc_runtime.hpp"
@@ -14,17 +15,56 @@
 
 namespace engineer_mtc::pick
 {
+Settings readSettings(rclcpp::Node &node, const RobotSettings &robot, const std::string &object_id)
+{
+  using namespace parameters;
+  Settings settings;
+  settings.motion = motion(node, "pick", robot);
+  settings.object_to_tcp = xyzRpyTransform(
+      read(node, "pick.object_to_tcp_xyz",
+           std::vector<double>{-.000734251986318, -.001468988580768, .004329394048142}),
+      read(node, "pick.object_to_tcp_rpy",
+           std::vector<double>{.002550760731211, -.000000107428275, -.000003732645167}));
+  settings.approach_axis = axis(node, "pick.approach_axis", {1, 0, 0});
+  settings.pregrasp_distance = positive(node, "pick.pregrasp_distance", .07);
+  settings.max_ik_solutions = count(node, "pick.max_ik_solutions", 20);
+  settings.extraction_axis =
+      axis(node, "pick.extraction_axis", {.000000116949, .002550757964758, -.999996746811604});
+  settings.extraction_distance = positive(node, "pick.extraction_distance", .10);
+  settings.object_id = object_id;
+  settings.touch_links = read(node, "pick.touch_links", std::vector<std::string>{"link_6"});
+  if (!read(node, "pick.include_approach", true))
+    throw std::invalid_argument("外部取矿要求 pick.include_approach=true");
+  return settings;
+}
+
+TargetSettings readTargetSettings(rclcpp::Node &node)
+{
+  using namespace parameters;
+  TargetSettings settings;
+  settings.pose_topic = read(node, "pick.pose_topic", std::string("/vision/icp/object_poses"));
+  settings.index = read(node, "pick.target_index", 0);
+  settings.average_samples = read(node, "pick.target_average_samples", 5);
+  settings.max_age = positive(node, "pick.max_target_age", 1.5);
+  settings.average_max_age = positive(node, "pick.target_average_max_age", 5.0);
+  if (settings.index < 0 || settings.average_samples < 1 || settings.average_samples > 100)
+    throw std::invalid_argument(
+        "pick.target_index 须非负，pick.target_average_samples 须在 1 到 100 之间");
+  return settings;
+}
+
 ExecutionPlan PickPlanner::plan(bool manual)
 {
   using Status = engineer_msg::msg::PickStatus;
+  const auto settings = readSettings(node_, runtime_.robot_, runtime_.energy_->objectId());
   if (runtime_.energy_->attached())
     throw std::runtime_error("矿仍附着，不能用新目标覆盖；先处理当前持物状态");
   if (runtime_.contact_state_needs_review_)
     throw std::runtime_error("上次接触动作中断，请先确认矿和场景状态");
   const auto target = target_.selectTarget(manual);
   std::optional<GraspTargets> pick_targets = computeGraspTargets(
-      target_.targetInBase(target), runtime_.object_to_tcp_, runtime_.settings_.tip_to_tcp,
-      runtime_.settings_.approach_axis, runtime_.settings_.distance);
+      target_.targetInBase(target), settings.object_to_tcp, settings.motion.robot.tip_to_tcp,
+      settings.approach_axis, settings.pregrasp_distance);
   const auto &targets = *pick_targets;
   runtime_.owned_ = true;
   {
@@ -39,10 +79,10 @@ ExecutionPlan PickPlanner::plan(bool manual)
     runtime_.preview_visible_ = true;
   }
   feedback_.publishTargets(targets, target.header.stamp);
-  feedback_.publishPreview(targets.pregrasp_tip_base * runtime_.settings_.tip_to_tcp,
+  feedback_.publishPreview(targets.pregrasp_tip_base * settings.motion.robot.tip_to_tcp,
                            targets.grasp_tcp_base, false);
   const CollisionMatrix baseline(runtime_.energy_->collisionMatrix());
-  auto main = createPregraspTask(node_.shared_from_this(), runtime_.settings_, targets, baseline);
+  auto main = createPregraspTask(node_.shared_from_this(), settings, targets, baseline);
   main.task->init();
   constexpr size_t max_task_solutions = 20;
   feedback_.setStatus(Status::PLANNING, 0, "外部取矿：正在规划主任务");
@@ -53,7 +93,7 @@ ExecutionPlan PickPlanner::plan(bool manual)
       {
         std::vector<double> q;
         candidate->start()->scene()->getCurrentState().copyJointGroupPositions(
-            runtime_.settings_.group, q);
+            settings.motion.robot.group, q);
         std::ostringstream values;
         for (double x : q)
           values << x << " ";
@@ -85,7 +125,7 @@ ExecutionPlan PickPlanner::plan(bool manual)
                         "抓取拔出候选 " + std::to_string(candidate_index) + "/" +
                             std::to_string(main.task->solutions().size()));
     RCLCPP_INFO(node_.get_logger(), "候选 %zu：创建抓取和拔出任务", candidate_index);
-    auto tail = createPickTailTask(node_.shared_from_this(), runtime_.settings_, *pick_targets,
+    auto tail = createPickTailTask(node_.shared_from_this(), settings, *pick_targets,
                                    candidate->end()->scene());
     tail.task->init();
     RCLCPP_INFO(node_.get_logger(), "候选 %zu：开始抓取和拔出规划", candidate_index);

@@ -1,6 +1,6 @@
 #pragma once
 #include "engineer_mtc/shared/grasp_geometry.hpp"
-#include "engineer_mtc/shared/task_settings.hpp"
+#include "engineer_mtc/shared/motion_settings.hpp"
 #include <moveit/collision_detection/collision_matrix.h>
 #include <moveit/task_constructor/container.h>
 #include <moveit/task_constructor/solvers.h>
@@ -50,8 +50,8 @@ std::unique_ptr<mtc::Stage> collisionUpdate(const std::string &name, CollisionUp
 struct MotionStages
 {
   /// 根据节点和配置创建 OMPL、笛卡尔和关节插值规划器
-  MotionStages(const rclcpp::Node::SharedPtr &node, const TaskSettings &settings);
-  const TaskSettings &settings;
+  MotionStages(const rclcpp::Node::SharedPtr &node, const MotionSettings &settings);
+  const MotionSettings &settings;
   mtc::solvers::PipelinePlannerPtr pipeline;
   mtc::solvers::CartesianPathPtr cartesian;
   mtc::solvers::JointInterpolationPlannerPtr joints;
@@ -59,7 +59,7 @@ struct MotionStages
 
 /// 创建已加载机器人模型与组配置的 Task，model 为空时从节点加载
 std::unique_ptr<mtc::Task> makeTask(const rclcpp::Node::SharedPtr &node,
-                                    const TaskSettings &settings, const std::string &name,
+                                    const MotionSettings &settings, const std::string &name,
                                     const moveit::core::RobotModelConstPtr &model = {});
 /// 创建读取当前机器人状态并检查关节范围的阶段
 std::unique_ptr<mtc::stages::PredicateFilter> currentState();
@@ -73,10 +73,11 @@ std::unique_ptr<mtc::stages::MoveRelative> relativeMove(const MotionStages &moti
                                                         const std::string &name,
                                                         const Eigen::Vector3d &direction,
                                                         double distance, bool backward = false);
-/// 基于 monitor 的场景为基座下 link_6 目标生成IK候选，pick 选择取矿候选数
+/// 基于 monitor 的场景生成 IK 候选，上限由调用者明确传入
 std::unique_ptr<mtc::stages::ComputeIK> contactIK(const MotionStages &motion, mtc::Stage &monitor,
                                                   const std::string &name,
-                                                  const Eigen::Isometry3d &goal, bool pick = false);
+                                                  const Eigen::Isometry3d &goal,
+                                                  unsigned int max_ik_solutions);
 
 std::string storedObjectId(const std::string &active_id);
 } // namespace engineer_mtc

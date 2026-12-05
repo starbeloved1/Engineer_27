@@ -1,5 +1,6 @@
 #pragma once
 #include "engineer_mtc/shared/execution_plan.hpp"
+#include "engineer_mtc/place/task.hpp"
 #include <rclcpp/rclcpp.hpp>
 #include <Eigen/Geometry>
 
@@ -13,6 +14,8 @@ class TaskPlanner;
 
 namespace engineer_mtc::place
 {
+Settings readSettings(rclcpp::Node &node, const RobotSettings &robot, const std::string &object_id);
+
 struct PlaceTarget
 {
   Eigen::Isometry3d storage_tip;
@@ -29,7 +32,7 @@ public:
   {
   }
   /// 当前持矿状态是独立入口条件，不读取取矿历史。
-  PlaceTarget inspectTarget();
+  PlaceTarget inspectTarget(const Settings &settings);
   ExecutionPlan plan();
 
 private:

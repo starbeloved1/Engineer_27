@@ -69,6 +69,21 @@ def parameter_value(value, reference, name):
     return value
 
 
+def apply_parameter_values(values, overrides, path):
+    """递归校验并覆盖参数，保留同组中没有提供的字段。"""
+    for key, value in overrides.items():
+        name = f"{path}.{key}"
+        if key not in values:
+            raise ValueError(f"{name} 未在基础 YAML 中定义")
+        if value is None:
+            continue
+        reference = values[key]
+        if isinstance(reference, dict) and isinstance(value, dict):
+            apply_parameter_values(reference, value, name)
+        else:
+            values[key] = parameter_value(value, reference, name)
+
+
 def apply_parameter_overrides(arguments, parameters):
     """将常调参数合并为完整配置，写入独立缓存文件并更新启动路径"""
     configs = {}
@@ -101,11 +116,7 @@ def apply_parameter_overrides(arguments, parameters):
             values = values[field]
         if not isinstance(values, dict):
             raise ValueError(f"{node} 的 YAML 参数必须为对象")
-        for key, value in overrides.items():
-            if key not in values:
-                raise ValueError(f"parameters.{node}.{key} 未在基础 YAML 中定义")
-            if value is not None:
-                values[key] = parameter_value(value, values[key], f"{node}.{key}")
+        apply_parameter_values(values, overrides, f"parameters.{node}")
 
     for option, config in configs.items():
         text = yaml.safe_dump(config, allow_unicode=True, sort_keys=False)

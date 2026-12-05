@@ -1,5 +1,7 @@
 #pragma once
 #include "engineer_mtc/shared/execution_plan.hpp"
+#include "engineer_mtc/pick/task.hpp"
+#include "engineer_mtc/node/target_processor.hpp"
 #include <rclcpp/rclcpp.hpp>
 
 namespace engineer_mtc
@@ -12,6 +14,11 @@ class TaskPlanner;
 
 namespace engineer_mtc::pick
 {
+/// 启动时声明、校验；每次规划重新读取动作参数，形成当前规划的独立快照。
+Settings readSettings(rclcpp::Node &node, const RobotSettings &robot, const std::string &object_id);
+/// 输入配置在节点启动时读取，用于订阅、连续取样和空闲预览。
+TargetSettings readTargetSettings(rclcpp::Node &node);
+
 class PickPlanner
 {
 public:

@@ -6,6 +6,16 @@ namespace engineer_mtc
 class MtcFeedback;
 class TaskExecutor;
 
+/// 目标缓存的配置输入，由使用它的业务 planner 读取。
+struct TargetSettings
+{
+  std::string pose_topic;
+  int index;
+  int average_samples;
+  double max_age;
+  double average_max_age;
+};
+
 /// 目标输入、时效检查、坐标转换和空闲场景预览
 class TargetProcessor
 {
@@ -16,8 +26,9 @@ public:
   using GoalHandle = rclcpp_action::ClientGoalHandle<Execute>;
 
   TargetProcessor(rclcpp::Node &node, MtcRuntime &runtime, MtcFeedback &feedback,
-                  TaskExecutor &executor)
-      : node_(node), runtime_(runtime), feedback_(feedback), executor_(executor)
+                  TaskExecutor &executor, const TargetSettings &settings)
+      : node_(node), runtime_(runtime), feedback_(feedback), executor_(executor),
+        settings_(settings)
   {
   }
 
@@ -34,5 +45,6 @@ private:
   MtcRuntime &runtime_;
   MtcFeedback &feedback_;
   TaskExecutor &executor_;
+  const TargetSettings settings_;
 };
 } // namespace engineer_mtc

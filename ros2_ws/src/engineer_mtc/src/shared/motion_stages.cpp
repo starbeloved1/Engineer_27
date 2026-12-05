@@ -134,14 +134,14 @@ void ContactPairs::restore(CollisionMatrix &matrix) const
   }
 }
 
-MotionStages::MotionStages(const rclcpp::Node::SharedPtr &node, const TaskSettings &config)
+MotionStages::MotionStages(const rclcpp::Node::SharedPtr &node, const MotionSettings &config)
     : settings(config),
       pipeline(std::make_shared<mtc::solvers::PipelinePlanner>(node, settings.pipeline)),
       cartesian(std::make_shared<mtc::solvers::CartesianPath>()),
       joints(std::make_shared<mtc::solvers::JointInterpolationPlanner>())
 {
   pipeline->setPlannerId(settings.planner_id);
-  pipeline->setProperty("num_planning_attempts", settings.max_ik_solutions);
+  pipeline->setProperty("num_planning_attempts", settings.planning_attempts);
   for (const auto &planner :
        std::vector<mtc::solvers::PlannerInterfacePtr>{pipeline, cartesian, joints})
   {
@@ -152,7 +152,7 @@ MotionStages::MotionStages(const rclcpp::Node::SharedPtr &node, const TaskSettin
 }
 
 std::unique_ptr<mtc::Task> makeTask(const rclcpp::Node::SharedPtr &node,
-                                    const TaskSettings &settings, const std::string &name,
+                                    const MotionSettings &settings, const std::string &name,
                                     const moveit::core::RobotModelConstPtr &robot_model)
 {
   // Humble normalizes even a leading slash in the Task namespace.
@@ -167,14 +167,12 @@ std::unique_ptr<mtc::Task> makeTask(const rclcpp::Node::SharedPtr &node,
   else
     task->loadRobotModel(node);
   const auto &model = task->getRobotModel();
-  if (!model->hasLinkModel(settings.tip) || !model->hasJointModelGroup(settings.group) ||
-      !model->hasJointModelGroup(settings.gripper_group))
+  if (!model->hasLinkModel(settings.robot.tip) ||
+      !model->hasJointModelGroup(settings.robot.group) ||
+      !model->hasJointModelGroup(settings.robot.gripper_group))
     throw std::invalid_argument("规划末端、机械臂组或夹爪组不在模型中");
-  for (const auto &link : settings.touch_links)
-    if (!model->hasLinkModel(link))
-      throw std::invalid_argument("未知接触 link: " + link);
-  task->setProperty("group", settings.group);
-  task->setProperty("ik_frame", settings.tip);
+  task->setProperty("group", settings.robot.group);
+  task->setProperty("ik_frame", settings.robot.tip);
   task->setTimeout(settings.planning_time * 3);
   return task;
 }
@@ -199,7 +197,7 @@ std::unique_ptr<mtc::stages::MoveTo> gripperMove(const MotionStages &motion, boo
 {
   auto stage = std::make_unique<mtc::stages::MoveTo>(close ? "close gripper" : "open gripper",
                                                      motion.joints);
-  stage->setGroup(motion.settings.gripper_group);
+  stage->setGroup(motion.settings.robot.gripper_group);
   stage->setGoal(close ? "closed" : "open");
   mtc::TrajectoryExecutionInfo info;
   info.controller_names = {"gripper_controller"};
@@ -211,7 +209,8 @@ std::unique_ptr<mtc::stages::Connect> armConnect(const MotionStages &motion,
                                                  const std::string &name)
 {
   auto stage = std::make_unique<mtc::stages::Connect>(
-      name, mtc::stages::Connect::GroupPlannerVector{{motion.settings.group, motion.pipeline}});
+      name,
+      mtc::stages::Connect::GroupPlannerVector{{motion.settings.robot.group, motion.pipeline}});
   stage->setTimeout(motion.settings.planning_time);
   mtc::TrajectoryExecutionInfo info;
   info.controller_names = {"arm_controller"};
@@ -228,11 +227,11 @@ std::unique_ptr<mtc::stages::MoveRelative> relativeMove(const MotionStages &moti
   auto stage = std::make_unique<mtc::stages::MoveRelative>(name, motion.cartesian);
   stage->restrictDirection(backward ? mtc::PropagatingEitherWay::BACKWARD
                                     : mtc::PropagatingEitherWay::FORWARD);
-  stage->setGroup(settings.group);
-  stage->setIKFrame(settings.tip_to_tcp, settings.tip);
+  stage->setGroup(settings.robot.group);
+  stage->setIKFrame(settings.robot.tip_to_tcp, settings.robot.tip);
   stage->setMinMaxDistance(distance, distance);
   geometry_msgs::msg::Vector3Stamped vector;
-  vector.header.frame_id = settings.base_frame;
+  vector.header.frame_id = settings.robot.base_frame;
   const Eigen::Vector3d axis = direction.normalized();
   vector.vector.x = axis.x();
   vector.vector.y = axis.y();
@@ -246,27 +245,24 @@ std::unique_ptr<mtc::stages::MoveRelative> relativeMove(const MotionStages &moti
 
 std::unique_ptr<mtc::stages::ComputeIK> contactIK(const MotionStages &motion, mtc::Stage &monitor,
                                                   const std::string &name,
-                                                  const Eigen::Isometry3d &goal, bool pick)
+                                                  const Eigen::Isometry3d &goal,
+                                                  unsigned int max_ik_solutions)
 {
   auto pose = std::make_unique<ContactPose>();
   pose->setMonitoredStage(&monitor);
   geometry_msgs::msg::PoseStamped target;
-  target.header.frame_id = motion.settings.base_frame;
+  target.header.frame_id = motion.settings.robot.base_frame;
   target.pose = transformPose(goal);
   pose->setPose(target);
   auto ik = std::make_unique<mtc::stages::ComputeIK>(name, std::move(pose));
-  ik->setGroup(motion.settings.group);
-  ik->setIKFrame(motion.settings.tip);
-  ik->setMaxIKSolutions(pick ? motion.settings.pick_max_ik_solutions
-                             : motion.settings.max_ik_solutions);
+  ik->setGroup(motion.settings.robot.group);
+  ik->setIKFrame(motion.settings.robot.tip);
+  ik->setMaxIKSolutions(max_ik_solutions);
   ik->setMinSolutionDistance(.1);
   ik->setTimeout(std::min(1., motion.settings.planning_time * .2));
   ik->properties().configureInitFrom(mtc::Stage::INTERFACE, {"target_pose"});
   return ik;
 }
 
-std::string storedObjectId(const std::string &active_id)
-{
-  return active_id + "_stored";
-}
+std::string storedObjectId(const std::string &active_id) { return active_id + "_stored"; }
 } // namespace engineer_mtc

@@ -81,7 +81,7 @@ void MtcFeedback::publishStatus()
   {
     std::lock_guard<std::mutex> l(runtime_.state_mutex_);
     runtime_.status_.header.stamp = node_.now();
-    runtime_.status_.header.frame_id = runtime_.settings_.base_frame;
+    runtime_.status_.header.frame_id = runtime_.robot_.base_frame;
     m = runtime_.status_;
   }
   runtime_.status_pub_->publish(m);
@@ -94,7 +94,7 @@ void MtcFeedback::publishTargets(const GraspTargets &targets,
                                  const builtin_interfaces::msg::Time &stamp)
 {
   geometry_msgs::msg::PoseStamped m;
-  m.header.frame_id = runtime_.settings_.base_frame;
+  m.header.frame_id = runtime_.robot_.base_frame;
   m.header.stamp = stamp;
   m.pose = transformPose(targets.object_base);
   runtime_.object_pub_->publish(m);
@@ -107,7 +107,7 @@ void MtcFeedback::publishTargets(const GraspTargets &targets,
 void MtcFeedback::publishPreview(const Eigen::Isometry3d &start, const Eigen::Isometry3d &end,
                                  bool place)
 {
-  const auto &frame = runtime_.settings_.base_frame;
+  const auto &frame = runtime_.robot_.base_frame;
   visualization_msgs::msg::MarkerArray preview;
   preview.markers.push_back(axes(frame, 0, start));
   preview.markers.push_back(axes(frame, 1, end));
@@ -128,7 +128,7 @@ void MtcFeedback::publishPreview(const Eigen::Isometry3d &start, const Eigen::Is
 
 void MtcFeedback::clearPreview()
 {
-  auto clear = marker(runtime_.settings_.base_frame, 0, Marker::ARROW);
+  auto clear = marker(runtime_.robot_.base_frame, 0, Marker::ARROW);
   clear.action = Marker::DELETEALL;
   visualization_msgs::msg::MarkerArray preview;
   preview.markers.push_back(std::move(clear));

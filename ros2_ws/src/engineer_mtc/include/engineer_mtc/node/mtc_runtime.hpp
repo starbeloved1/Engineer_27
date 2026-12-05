@@ -1,6 +1,6 @@
 #pragma once
 #include "engineer_mtc/shared/energy_scene.hpp"
-#include "engineer_mtc/shared/task_settings.hpp"
+#include "engineer_mtc/shared/motion_settings.hpp"
 #include "engineer_mtc/shared/vision_target_buffer.hpp"
 #include "engineer_mtc/shared/execution_plan.hpp"
 #include <atomic>
@@ -41,10 +41,8 @@ struct MtcRuntime
   using GoalHandle = rclcpp_action::ClientGoalHandle<Execute>;
 
   // 规划配置与输入缓存
-  TaskSettings settings_;
-  Eigen::Isometry3d object_to_tcp_;
-  double max_target_age_, max_joint_age_, target_average_max_age_;
-  int target_index_, target_average_samples_;
+  RobotSettings robot_;
+  double max_joint_age_;
   VisionTargetBuffer vision_history_;
   std::string execution_mode_;
   std::atomic<bool> busy_{false};

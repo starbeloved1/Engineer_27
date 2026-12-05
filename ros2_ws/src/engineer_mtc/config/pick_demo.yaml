@@ -1,8 +1,13 @@
-# 仅用于 serial_driver 模拟演示
+# 仅用于 serial_driver 模拟演示；未列出的字段沿用 engineer_mtc.yaml。
 engineer_mtc:
   ros__parameters:
-    velocity_scaling: 0.5
-    acceleration_scaling: 0.5
-    tip_to_tcp_xyz: [0.12, 0.0, 0.0]
-    tip_to_tcp_rpy: [0.0, 0.0, 0.0]
-    object_to_tcp_xyz: [0.0, 0.0, 0.0]
+    robot:
+      tip_to_tcp_xyz: [0.12, 0.0, 0.0]
+      tip_to_tcp_rpy: [0.0, 0.0, 0.0]
+    pick:
+      velocity_scaling: 0.5
+      acceleration_scaling: 0.5
+      object_to_tcp_xyz: [0.0, 0.0, 0.0]
+    place:
+      velocity_scaling: 0.5
+      acceleration_scaling: 0.5

@@ -8,7 +8,9 @@
   "start_bridge": true,
   "parameters": {
     "engineer_mtc": {
-      "execution_mode": "step"
+      "execution": {
+        "mode": "step"
+      }
     },
     "serial_driver": {
       "use_mock_hardware": true,

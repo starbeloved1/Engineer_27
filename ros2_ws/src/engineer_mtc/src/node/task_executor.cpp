@@ -205,7 +205,7 @@ void TaskExecutor::startExecution(bool next, Trigger::Response &response)
       throw std::runtime_error("next_stage 仅用于 step 模式");
     if (!next)
     {
-      runtime_.execution_mode_ = node_.get_parameter("execution_mode").as_string();
+      runtime_.execution_mode_ = node_.get_parameter("execution.mode").as_string();
       if (runtime_.execution_mode_ != "auto" && runtime_.execution_mode_ != "step")
         throw std::runtime_error("execution_mode 必须是 auto/step");
       {

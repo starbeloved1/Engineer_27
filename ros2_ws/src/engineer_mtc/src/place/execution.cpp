@@ -15,15 +15,17 @@ enum class Stage
 class PlaceExecution final : public ExecutionPolicy
 {
 public:
-  explicit PlaceExecution(MtcRuntime &runtime) : runtime_(runtime) {}
+  PlaceExecution(MtcRuntime &runtime, const std::string &object_id)
+      : runtime_(runtime), stored_id_(storedObjectId(object_id))
+  {
+  }
 
   bool stageConfirmed(size_t index) override
   {
     const auto stage = static_cast<Stage>(index);
     const bool expected = stage == Stage::Transfer;
     if (runtime_.energy_->attached() != expected ||
-        (stage == Stage::Store &&
-         !runtime_.energy_->stored(storedObjectId(runtime_.settings_.object_id))))
+        (stage == Stage::Store && !runtime_.energy_->stored(stored_id_)))
       return false;
     std::lock_guard<std::mutex> lock(runtime_.state_mutex_);
     runtime_.status_.object_attached = expected;
@@ -55,10 +57,11 @@ public:
 
 private:
   MtcRuntime &runtime_;
+  const std::string stored_id_;
 };
 } // namespace
-std::unique_ptr<ExecutionPolicy> makeExecution(MtcRuntime &runtime)
+std::unique_ptr<ExecutionPolicy> makeExecution(MtcRuntime &runtime, const std::string &object_id)
 {
-  return std::make_unique<PlaceExecution>(runtime);
+  return std::make_unique<PlaceExecution>(runtime, object_id);
 }
 } // namespace engineer_mtc::place

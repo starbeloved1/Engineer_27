@@ -1,43 +1,60 @@
 engineer_mtc:
   ros__parameters:
-    pose_topic: /vision/icp/object_poses
-    target_index: 0
-    target_average_samples: 5 # 最近连续有效位姿取平均
-    target_average_max_age: 5.0
-    max_target_age: 1.5 # 最新视觉观测有效期，s
-    max_joint_age: 1.0 # s
-    hardware_status_timeout: 0.2 # s，执行须有新鲜硬件状态
+    # 同一机器人的规划模型与工具标定。
+    robot:
+      base_frame: base_link
+      planning_group: arm_control
+      tip_link: link_6
+      gripper_group: gripper
+      tip_to_tcp_xyz: [0.12, 0.0, 0.0] # TCP 沿 link_6 正 X 偏移 12 cm
+      tip_to_tcp_rpy: [0.0, 0.0, 0.0]
 
-    base_frame: base_link
-    planning_group: arm_control
-    tip_link: link_6 # 当前规划末端link_6
-    planning_pipeline: ompl
-    planner_id: RRTConnectkConfigDefault
-    planning_time: 5.0 # s，规划预算
-    max_ik_solutions: 10 # 存矿 IK 候选解上限及 OMPL 规划尝试次数
-    pick_max_ik_solutions: 20 # 取矿预抓取 IK 候选解上限
-    velocity_scaling: 0.2
-    acceleration_scaling: 0.7
+    # pick/place 共用的能量单元场景资源。
+    scene:
+      object_id: energy
+      energy_urdf: ""
 
-    object_to_tcp_xyz: [-0.000734251986318, -0.001468988580768, 0.004329394048142] # m
-    object_to_tcp_rpy: [0.002550760731211, -0.000000107428275, -0.000003732645167] # rad
-    # TCP 相对 link_6 的位姿
-    tip_to_tcp_xyz: [0.12, 0.0, 0.0] # TCP 沿 link_6 正 X 偏移 12 cm
-    tip_to_tcp_rpy: [0.0, 0.0, 0.0]
-    approach_axis: [1.0, 0.0, 0.0] # 预抓取接近方向
-    pregrasp_distance: 0.12 # m
-    include_approach: true # 写 true 即可
-    cartesian_step: 0.005 # m，直线插值步长
+    execution:
+      mode: auto # auto 连续执行；step 每阶段完成后等待
+      max_joint_age: 1.0 # s
+      hardware_status_timeout: 0.2 # s，执行须有新鲜硬件状态
 
-    # auto 连续执行；step 每阶段完成后等待
-    execution_mode: auto
-    gripper_group: gripper
-    object_id: energy
-    touch_links: [link_6] # 夹取和带矿时允许接触目标矿的 link
-    extraction_axis: [0.000000116949, 0.002550757964758, -0.999996746811604]
-    extraction_distance: 0.15 # m
-    storage_insertion_axis: [0.0, 0.0, -1.0] # 基座坐标系下的入槽方向
-    storage_distance: 0.10 # 沿入槽方向直线移动的距离，m
-    retreat_distance: 0.07 # 松爪后沿TCP接近方向的反向退出
-    storage_xyz: [-0.277770576390778, 0.230947485257963, 0.19]
-    storage_rpy: [3.141592653589793, 0.0, 2.09439510]
+    pick:
+      pose_topic: /vision/icp/object_poses
+      target_index: 0
+      target_average_samples: 5 # 最近连续有效位姿取平均
+      target_average_max_age: 5.0
+      max_target_age: 1.5 # 最新视觉观测有效期，s
+      planning_pipeline: ompl
+      planner_id: RRTConnectkConfigDefault
+      planning_time: 5.0 # s，规划预算
+      planning_attempts: 10 # OMPL 规划尝试次数
+      max_ik_solutions: 20 # 预抓取 IK 候选解上限
+      velocity_scaling: 0.2
+      acceleration_scaling: 0.7
+      cartesian_step: 0.005 # m，直线插值步长
+      object_to_tcp_xyz: [-0.000734251986318, -0.001468988580768, 0.004329394048142] # m
+      object_to_tcp_rpy: [0.002550760731211, -0.000000107428275, -0.000003732645167] # rad
+      approach_axis: [1.0, 0.0, 0.0] # TCP 坐标系下的接近方向
+      pregrasp_distance: 0.12 # m
+      include_approach: true # 取矿固定要求 true
+      touch_links: [link_6]
+      extraction_axis: [0.000000116949, 0.002550757964758, -0.999996746811604] # 矿坐标系下
+      extraction_distance: 0.15 # m
+
+    place:
+      planning_pipeline: ompl
+      planner_id: RRTConnectkConfigDefault
+      planning_time: 5.0
+      planning_attempts: 10
+      max_ik_solutions: 10 # 存矿 IK 候选解上限
+      velocity_scaling: 0.2
+      acceleration_scaling: 0.7
+      cartesian_step: 0.005
+      approach_axis: [1.0, 0.0, 0.0] # TCP 坐标系下的退爪参考方向
+      touch_links: [link_6]
+      storage_insertion_axis: [0.0, 0.0, -1.0] # 基坐标下的入槽方向
+      storage_distance: 0.10 # m
+      retreat_distance: 0.07 # m
+      storage_xyz: [-0.277770576390778, 0.230947485257963, 0.19]
+      storage_rpy: [3.141592653589793, 0.0, 2.09439510]

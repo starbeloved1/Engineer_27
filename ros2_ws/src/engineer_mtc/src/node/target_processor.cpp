@@ -24,17 +24,16 @@ geometry_msgs::msg::PoseStamped TargetProcessor::selectTarget(bool manual)
       if (!runtime_.manual_)
         throw std::runtime_error("未收到手动目标");
       target = *runtime_.manual_;
-      if (target.header.frame_id.empty() || !fresh(target.header.stamp, runtime_.max_target_age_))
+      if (target.header.frame_id.empty() || !fresh(target.header.stamp, settings_.max_age))
         throw std::runtime_error("目标坐标系为空或过期");
       poseTransform(target.pose);
       return target;
     }
-    if (!runtime_.vision_ ||
-        runtime_.target_index_ >= static_cast<int>(runtime_.vision_->poses.size()))
+    if (!runtime_.vision_ || settings_.index >= static_cast<int>(runtime_.vision_->poses.size()))
       throw std::runtime_error("没有有效视觉目标");
-    samples = runtime_.vision_history_.recent(
-        node_.now().seconds(), runtime_.target_average_max_age_,
-        static_cast<size_t>(runtime_.target_average_samples_), runtime_.max_target_age_);
+    samples = runtime_.vision_history_.recent(node_.now().seconds(), settings_.average_max_age,
+                                              static_cast<size_t>(settings_.average_samples),
+                                              settings_.max_age);
   }
   // 每帧先按自己的采集时刻变换到 base，避免相机 TF 的变化被混入均值。
   std::vector<geometry_msgs::msg::Pose> poses;
@@ -42,12 +41,10 @@ geometry_msgs::msg::PoseStamped TargetProcessor::selectTarget(bool manual)
   for (const auto &sample : samples)
     poses.push_back(transformPose(targetInBase(sample)));
   target.header = samples.front().header; // 保留最旧样本时间戳，保守判断均值的新鲜度。
-  target.header.frame_id = runtime_.settings_.base_frame;
+  target.header.frame_id = runtime_.robot_.base_frame;
   target.pose = averagePoses(poses);
-  if ((node_.now() - rclcpp::Time(samples.back().header.stamp)).seconds() >
-          runtime_.max_target_age_ ||
-      (node_.now() - rclcpp::Time(target.header.stamp)).seconds() >
-          runtime_.target_average_max_age_)
+  if ((node_.now() - rclcpp::Time(samples.back().header.stamp)).seconds() > settings_.max_age ||
+      (node_.now() - rclcpp::Time(target.header.stamp)).seconds() > settings_.average_max_age)
     throw std::runtime_error("视觉取样在坐标变换期间已过期，请重试");
   return target;
 }
@@ -55,9 +52,9 @@ geometry_msgs::msg::PoseStamped TargetProcessor::selectTarget(bool manual)
 Eigen::Isometry3d TargetProcessor::targetInBase(const geometry_msgs::msg::PoseStamped &target)
 {
   auto pose = poseTransform(target.pose);
-  if (target.header.frame_id != runtime_.settings_.base_frame)
+  if (target.header.frame_id != runtime_.robot_.base_frame)
     pose = tf2::transformToEigen(runtime_.tf_buffer_->lookupTransform(
-               runtime_.settings_.base_frame, target.header.frame_id, target.header.stamp,
+               runtime_.robot_.base_frame, target.header.frame_id, target.header.stamp,
                rclcpp::Duration::from_seconds(.2))) *
            pose;
   return pose;
@@ -155,9 +152,8 @@ void TargetProcessor::updateVision(geometry_msgs::msg::PoseArray::ConstSharedPtr
 {
   std::lock_guard<std::mutex> l(runtime_.input_mutex_);
   runtime_.vision_ = m;
-  runtime_.vision_history_.push(*m, static_cast<size_t>(runtime_.target_index_),
-                                static_cast<size_t>(runtime_.target_average_samples_),
-                                runtime_.max_target_age_);
+  runtime_.vision_history_.push(*m, static_cast<size_t>(settings_.index),
+                                static_cast<size_t>(settings_.average_samples), settings_.max_age);
 }
 
 void TargetProcessor::updateManual(geometry_msgs::msg::PoseStamped::ConstSharedPtr m)

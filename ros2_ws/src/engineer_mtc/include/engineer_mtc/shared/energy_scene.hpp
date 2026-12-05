@@ -16,6 +16,8 @@ class EnergyScene
 public:
   /// 从 path 读取矿 URDF，使用 id 标识物体，frame 指定参考坐标系。
   EnergyScene(const std::string &path, const std::string &id, const std::string &frame);
+  /// 场景资源建立时固定的目标 ID。
+  const std::string &objectId() const { return model_.id; }
   /// 以基座下矿位姿添加或更新碰撞体，返回是否成功；已附着时返回 false。
   bool put(const Eigen::Isometry3d &base_energy);
   /// 移除场景中的目标矿。

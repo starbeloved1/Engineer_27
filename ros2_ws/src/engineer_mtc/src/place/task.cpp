@@ -7,7 +7,7 @@ namespace engineer_mtc::place
 {
 namespace
 {
-ContactPairs carriedPlaceContacts(const CollisionMatrix &baseline, const TaskSettings &settings,
+ContactPairs carriedPlaceContacts(const CollisionMatrix &baseline, const Settings &settings,
                                   std::vector<std::string> links)
 {
   links.insert(links.end(), settings.storage_contact_objects.begin(),
@@ -46,11 +46,11 @@ createStage1(const MotionStages &motion, const ContactPairs &arm_base, const Con
 
 /// 阶段 2：入槽、松爪、解附着并退爪。
 std::unique_ptr<mtc::SerialContainer>
-createStage2(const MotionStages &motion, mtc::Stage &start, const Eigen::Isometry3d &storage_tip,
-             const ContactPairs &arm_base, const ContactPairs &carried,
-             const ContactPairs &tool_slot, const ContactPairs &gripper)
+createStage2(const MotionStages &motion, const Settings &settings, mtc::Stage &start,
+             const Eigen::Isometry3d &storage_tip, const ContactPairs &arm_base,
+             const ContactPairs &carried, const ContactPairs &tool_slot,
+             const ContactPairs &gripper)
 {
-  const auto &settings = motion.settings;
   auto stage = std::make_unique<mtc::SerialContainer>("stage_2: store and retreat");
   const auto allow =
       [arm_base, carried, tool_slot](CollisionMatrix &matrix, const planning_scene::PlanningScene &)
@@ -69,12 +69,12 @@ createStage2(const MotionStages &motion, mtc::Stage &start, const Eigen::Isometr
   stage->insert(collisionUpdate("allow storage contacts", allow, restore));
   stage->insert(relativeMove(motion, "lower to storage", settings.storage_axis,
                              settings.storage_distance, true));
-  stage->insert(contactIK(motion, start, "storage IK", storage_tip));
+  stage->insert(contactIK(motion, start, "storage IK", storage_tip, settings.max_ik_solutions));
   stage->insert(gripperMove(motion, false));
 
   auto detach = std::make_unique<mtc::stages::ModifyPlanningScene>("detach energy");
   detach->restrictDirection(mtc::PropagatingEitherWay::FORWARD);
-  detach->detachObject(settings.object_id, settings.tip);
+  detach->detachObject(settings.object_id, settings.motion.robot.tip);
   detach->setCallback(
       [gripper, carried, id = settings.object_id](const planning_scene::PlanningScenePtr &scene,
                                                   const mtc::PropertyMap &)
@@ -86,10 +86,10 @@ createStage2(const MotionStages &motion, mtc::Stage &start, const Eigen::Isometr
         gripper.allow(matrix);
       });
   stage->insert(std::move(detach));
-  stage->insert(
-      relativeMove(motion, "retreat empty gripper",
-                   -storage_tip.linear() * settings.tip_to_tcp.linear() * settings.approach_axis,
-                   settings.retreat_distance));
+  stage->insert(relativeMove(motion, "retreat empty gripper",
+                             -storage_tip.linear() * settings.motion.robot.tip_to_tcp.linear() *
+                                 settings.approach_axis,
+                             settings.retreat_distance));
 
   auto store = std::make_unique<mtc::stages::ModifyPlanningScene>(
       "restore storage contacts and keep stored energy");
@@ -126,16 +126,12 @@ std::unique_ptr<mtc::SerialContainer> createStage3(const MotionStages &motion,
 {
   auto stage = std::make_unique<mtc::SerialContainer>("stage_3: home");
   const auto allow = [arm_base](CollisionMatrix &matrix, const planning_scene::PlanningScene &)
-  {
-    arm_base.allow(matrix);
-  };
+  { arm_base.allow(matrix); };
   const auto restore = [arm_base](CollisionMatrix &matrix, const planning_scene::PlanningScene &)
-  {
-    arm_base.restore(matrix);
-  };
+  { arm_base.restore(matrix); };
   stage->insert(collisionUpdate("allow return contacts", allow, restore));
   auto home = std::make_unique<mtc::stages::MoveTo>("return home", motion.pipeline);
-  home->setGroup(motion.settings.group);
+  home->setGroup(motion.settings.robot.group);
   home->setGoal("home");
   home->setTimeout(motion.settings.planning_time);
   mtc::TrajectoryExecutionInfo info;
@@ -148,18 +144,23 @@ std::unique_ptr<mtc::SerialContainer> createStage3(const MotionStages &motion,
 }
 } // namespace
 
-BuiltTask createPlaceTask(const rclcpp::Node::SharedPtr &node, const TaskSettings &settings,
+BuiltTask createPlaceTask(const rclcpp::Node::SharedPtr &node, const Settings &settings,
                           const Eigen::Isometry3d &storage_tip, const CollisionMatrix &baseline)
 {
-  auto task = makeTask(node, settings, "place held energy");
+  auto task = makeTask(node, settings.motion, "place held energy");
+  for (const auto &link : settings.touch_links)
+    if (!task->getRobotModel()->hasLinkModel(link))
+      throw std::invalid_argument("未知接触 link: " + link);
   std::vector<StageBinding> stages;
-  const MotionStages motion(node, settings);
+  const MotionStages motion(node, settings.motion);
   const auto &model = *task->getRobotModel();
-  const ContactPairs arm_base(baseline, model.getRootLinkName(),
-                              model.getJointModelGroup(settings.group)->getLinkModelNames());
+  const ContactPairs arm_base(
+      baseline, model.getRootLinkName(),
+      model.getJointModelGroup(settings.motion.robot.group)->getLinkModelNames());
   // 26 的 claw_execute_link 包含随爪运动的矿形几何，27 用实际附着的矿表示。
   const auto carried = carriedPlaceContacts(baseline, settings, model.getLinkModelNames());
-  const ContactPairs tool_slot(baseline, settings.tip, settings.storage_contact_objects);
+  const ContactPairs tool_slot(baseline, settings.motion.robot.tip,
+                               settings.storage_contact_objects);
   const ContactPairs gripper(baseline, settings.object_id, settings.touch_links);
   task->add(currentState());
   mtc::Stage *start = nullptr;
@@ -169,7 +170,8 @@ BuiltTask createPlaceTask(const rclcpp::Node::SharedPtr &node, const TaskSetting
     task->add(std::move(stage));
   }
   {
-    auto stage = createStage2(motion, *start, storage_tip, arm_base, carried, tool_slot, gripper);
+    auto stage =
+        createStage2(motion, settings, *start, storage_tip, arm_base, carried, tool_slot, gripper);
     stages.push_back({stage.get(), true});
     task->add(std::move(stage));
   }

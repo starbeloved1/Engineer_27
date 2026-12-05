@@ -70,7 +70,9 @@ Jetson 运行 `./run.sh mode:=mtc use_rviz:=false`，Ubuntu 22.04 电脑运行 `
 ```json
 "parameters": {
   "engineer_mtc": {
-    "execution_mode": "auto"
+    "execution": {
+      "mode": "auto"
+    }
   },
   "serial_driver": {
     "mock_mode": 2,
@@ -93,6 +95,10 @@ Jetson 运行 `./run.sh mode:=mtc use_rviz:=false`，Ubuntu 22.04 电脑运行 `
   }
 }
 ```
+
+MTC 参数现按 `robot`（模型与工具）、`scene`（矿场景资源）、`execution`（执行）、`pick`（取矿）和 `place`（存矿）分组。JSON 按相同层级覆盖，例如 `"pick": {"pregrasp_distance": 0.12}`；只覆盖指定字段，组内其他字段保留。ROS 命令行使用点号名称，例如 `-p pick.pregrasp_distance:=0.12`。原扁平 MTC 参数名需要迁移，节点遇到旧覆盖会提示新名称并退出；IK 候选数分别为 `pick.max_ik_solutions`、`place.max_ik_solutions`，OMPL 尝试次数分别为各自的 `planning_attempts`。
+
+机器人、场景资源和目标订阅／采样配置在启动时固定；动作参数由对应 planner 每次规划时读取，已生成的计划保留当时的参数。
 
 `debug: true` 时，启动脚本先读取包内 YAML，再合并显式配置文件，最后应用 `parameters`。合并结果保存在 `.cache/startup/`，并通过现有 launch 参数传给节点。设置为 `null` 或移除某个参数即可沿用基础配置。字段名称和类型按基础 YAML 校验，距离单位沿用原参数定义。
 
