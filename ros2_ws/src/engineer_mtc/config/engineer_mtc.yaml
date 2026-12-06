@@ -37,7 +37,7 @@ engineer_mtc:
       object_to_tcp_rpy: [0.002550760731211, -0.000000107428275, -0.000003732645167] # rad
       approach_axis: [1.0, 0.0, 0.0] # TCP 坐标系下的接近方向
       pregrasp_distance: 0.12 # m
-      include_approach: true # 取矿固定要求 true
+      include_approach: true
       touch_links: [link_6]
       extraction_axis: [0.000000116949, 0.002550757964758, -0.999996746811604] # 矿坐标系下
       extraction_distance: 0.15 # m

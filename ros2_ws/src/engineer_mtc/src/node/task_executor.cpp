@@ -207,7 +207,7 @@ void TaskExecutor::startExecution(bool next, Trigger::Response &response)
     {
       runtime_.execution_mode_ = node_.get_parameter("execution.mode").as_string();
       if (runtime_.execution_mode_ != "auto" && runtime_.execution_mode_ != "step")
-        throw std::runtime_error("execution_mode 必须是 auto/step");
+        throw std::runtime_error("execution.mode 必须是 auto/step");
       {
         std::lock_guard<std::mutex> l(runtime_.state_mutex_);
         runtime_.status_.execution_mode = runtime_.execution_mode_;

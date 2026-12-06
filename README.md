@@ -96,13 +96,13 @@ Jetson 运行 `./run.sh mode:=mtc use_rviz:=false`，Ubuntu 22.04 电脑运行 `
 }
 ```
 
-MTC 参数现按 `robot`（模型与工具）、`scene`（矿场景资源）、`execution`（执行）、`pick`（取矿）和 `place`（存矿）分组。JSON 按相同层级覆盖，例如 `"pick": {"pregrasp_distance": 0.12}`；只覆盖指定字段，组内其他字段保留。ROS 命令行使用点号名称，例如 `-p pick.pregrasp_distance:=0.12`。原扁平 MTC 参数名需要迁移，节点遇到旧覆盖会提示新名称并退出；IK 候选数分别为 `pick.max_ik_solutions`、`place.max_ik_solutions`，OMPL 尝试次数分别为各自的 `planning_attempts`。
+MTC 参数现按 `robot`（模型与工具）、`scene`（矿场景资源）、`execution`（执行）、`pick`（取矿）和 `place`（存矿）分组。JSON 按相同层级覆盖，例如 `"pick": {"pregrasp_distance": 0.12}`；只覆盖指定字段，组内其他字段保留。ROS 命令行使用点号名称，例如 `-p pick.pregrasp_distance:=0.12`。IK 候选数分别为 `pick.max_ik_solutions`、`place.max_ik_solutions`，OMPL 尝试次数分别为各自的 `planning_attempts`。
 
 机器人、场景资源和目标订阅／采样配置在启动时固定；动作参数由对应 planner 每次规划时读取，已生成的计划保留当时的参数。
 
 `debug: true` 时，启动脚本先读取包内 YAML，再合并显式配置文件，最后应用 `parameters`。合并结果保存在 `.cache/startup/`，并通过现有 launch 参数传给节点。设置为 `null` 或移除某个参数即可沿用基础配置。字段名称和类型按基础 YAML 校验，距离单位沿用原参数定义。
 
-`mock_mode` 仅在模拟硬件下生效，1 为手动，2 为自动取矿，3 为兑矿预留。`execution_mode` 可选 `auto` 或 `step`。
+`mock_mode` 仅在模拟硬件下生效，1 为手动，2 为自动取矿，3 为兑矿预留。`execution.mode` 可选 `auto` 或 `step`。
 
 修改后重新运行 `./run.sh` 生效。`debug: false` 时使用包内比赛配置，跳过 `parameters` 覆盖。
 
@@ -114,7 +114,7 @@ MTC 参数现按 `robot`（模型与工具）、`scene`（矿场景资源）、`
 
 “重播规划（仅预览）”调用 `/engineer_mtc/replay`，从头播放最近成功规划的完整动画，不驱动机械臂。取矿和存车均按各自阶段 1–3 连续预览，通过状态中的 `task_type` 区分。存车可以独立请求，由后端检查当前矿的场景附着状态。新规划会作废旧预览缓存。规划就绪后可直接再次点击视觉取矿规划。面板等待服务超过 120 秒会清除本地等待，但不会擅自取消后台任务；后台规划期间仍可点击取消任务。
 
-需要逐阶段调试时，将 JSON 中的 `parameters.engineer_mtc.execution_mode` 设为 `step`，规划后点击执行，收到等待下一阶段状态后点击下一阶段。`auto` 模式连续执行当前任务。手动目标规划使用节点已有的手动位姿缓存。
+需要逐阶段调试时，将 JSON 中的 `parameters.engineer_mtc.execution.mode` 设为 `step`，规划后点击执行，收到等待下一阶段状态后点击下一阶段。`auto` 模式连续执行当前任务。手动目标规划使用节点已有的手动位姿缓存。
 
 ## 辅助工具
 

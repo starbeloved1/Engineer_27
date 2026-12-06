@@ -1,6 +1,6 @@
 # Engineer_27 协作约定
 
-最后更新：2026-12-05。
+最后更新：2026-12-06。
 
 ## 当前目标与功能状态
 
@@ -47,7 +47,7 @@
 - 消息集中迁移保持字段、常量与话题名，ROS 类型前缀统一为 `engineer_msg/msg/...`；Python import、C++ include／命名空间、包依赖及构建均使用新名称。外部订阅者需要同步更新类型并重编，不能混用迁移前后的生成产物。
 - 2026-12-03 消息迁移验证：受影响的 7 个包构建通过；7 种消息字段／常量核对、序列化与 Python → C++ → Python 收发通过；新类型的关键点 → C++ PnP → CorePoseArray／PoseArray 通路通过，包含三帧预热、原始时间戳和米制位姿。旧接口包及串口／MTC 的旧消息生成产物已移出活动工作区。未启动真实硬件或机械臂。
 - 当前全量构建发现独立问题：取矿 `yolo_detector` 的安装配置和默认参数仍引用 `model/best1.pt`，该文件当前不存在；本次消息迁移未修改模型选择。受影响包可用 `./build.sh --packages-up-to engineer_mtc sim_controller serial_driver pose_detector pnp_solver` 构建。
-- `ros2_ws/src/engineer_mtc/`：MTC 任务与服务；当前包内 README 已被外部清空，阅读以源码为准。`src/pick/` 是取矿，`src/place/` 是尚未完成实机验证的存矿代码，`src/node/` 为公共业务入口和执行，`src/shared/` 为共享实现。
+- `ros2_ws/src/engineer_mtc/`：MTC 任务与服务；当前包内 README 已被外部删除，阅读以源码为准。`src/pick/` 是取矿，`src/place/` 是尚未完成实机验证的存矿代码，`src/node/` 为公共业务入口和执行，`src/shared/` 为共享实现。
 - 2026-12-05 MTC 已完成节点职责拆分及 pick/place 任务解耦，仍保持一个 `/engineer_mtc` 业务节点。`MtcNode` 管公共配置、ROS 注册和生命周期；`TargetProcessor` 管目标；公共 `TaskPlanner` 管接入／取消／提交／重播；`TaskExecutor` 管通用 Action 执行；`MtcFeedback` 管发布。pick/place 各自保留 `planner.hpp/.cpp`、`task.hpp/.cpp`、`execution.hpp/.cpp` 三组文件：planner 负责入口检查、目标准备、规划和选解；task 组装 MTC Task，阶段 1～3 构建函数保留为 task.cpp 内的辅助函数；execution 负责场景确认及结束处理；正常碰撞许可由 task.cpp 的阶段节点管理。
 - 用户确认 place 独立于 pick 历史：移除 `extracted_` 前置条件，入口读取指定矿到配置末端的有效场景附着变换，并保留新鲜关节、槽位、任务互斥和停止未确认等检查。外部建立的正确附着物也可用于该入口；不自动创建或推断附着物。此调整不等于存矿已通过实机验证。
 - 阶段合并与规划拆分仅调整文件组织，阶段函数体、规划选解和碰撞规则保持原样，不新增碰撞模块。工作区的 MTC tests 目录和模块 README 内容已被外部删除／清空，本次保持这些状态，并清理失效的 CMake 测试注册与测试依赖；前述 24 项测试为上轮历史验证，不视为本次重新运行。上次合并后 12 个函数体经忽略空白和注释的源码对照一致、构建通过；随后按用户要求将 planner 单独拆回，阶段函数仍位于 task.cpp，不调整碰撞规则；本次拆分后 12 个函数体和规划类声明对照一致，execution 与共享碰撞文件未改，engineer_mtc 构建通过。未进行实机验证。
@@ -56,7 +56,7 @@
 - 本轮碰撞统一验证：engineer_mtc 构建通过；临时目录中的 12 项 C++ 离线检查通过，覆盖阶段解保留许可、空／机器人默认项矩阵恢复、Connect 双向传播与跨阶段监控、真实任务工厂阶段边界、自动／分步、失败／取消回滚、停止未确认和恢复失败。独立 ROS 进程的 7 个服务与 place 附着入口检查通过；运动原语调用与参数经源码对照一致。临时检查未恢复被外部删除的 tests；未进行真实控制器、完整机器人规划执行或实机验证。
 - 2026-12-05 参数归属已整理，本轮不实现 exchange：`engineer_mtc.yaml` 使用 `robot`（规划组／参考系／TCP 标定）、`scene`（矿 ID／URDF）、`execution`（模式／反馈时效）、`pick`、`place` 命名空间。公共配置由节点读取；pick/place 的 planner.cpp 各自声明、校验并读取本业务动作参数，每次规划得到独立 Settings 值，再传给 task.cpp。启动时也调用同一读取函数校验配置；输入订阅／连续取样参数由 pick planner 读取后传入 TargetProcessor，随节点启动固定。机器人与场景资源同样随启动固定，已有计划不随参数修改而改变。
 - 原 shared/task_settings.hpp 已删除；shared/motion_settings.hpp 只定义 RobotSettings、MotionSettings。业务 Settings 分别放在 pick/task.hpp、place/task.hpp；shared 不读取业务参数，不保存拔矿／存矿等字段。node/parameters.hpp 提供 ROS 参数读取、校验及按业务前缀读取通用运动配置的辅助函数。contactIK 明确接收候选数，不再通过 bool pick 识别业务；IK 候选数与 OMPL planning_attempts 分开。共享场景资源提供固定 objectId，存矿执行策略保存所选计划的 stored ID。
-- YAML 原有 36 个参数值已按新归属迁移，原公共运动参数分别填入 pick/place，之后可独立调整；六个阶段的运动与碰撞逻辑未变。模拟 pick_demo.yaml、config/1.json 和根 README 同步迁移；JSON 参数覆盖递归校验、合并分组，保留未覆盖字段。旧扁平 MTC 参数覆盖在启动时明确报错，需改成分组键；ROS CLI 使用点号名，如 pick.pregrasp_distance、execution.mode。
+- YAML 原有 36 个参数值已按新归属迁移，原公共运动参数分别填入 pick/place，之后可独立调整；六个阶段的运动与碰撞逻辑未变。模拟 pick_demo.yaml、config/1.json 和根 README 同步迁移；JSON 参数覆盖递归校验、合并分组，保留未覆盖字段。ROS CLI 使用点号名，如 pick.pregrasp_distance、execution.mode。2026-12-06 按用户要求删除旧扁平参数的专用检测与迁移报错及相关说明，仅保留当前参数的类型、数值范围和模式校验，不增加旧名称兼容层；engineer_mtc 构建与差异检查通过。
 - 本轮参数整理验证：engineer_mtc 构建通过；18 项临时 C++ 离线检查通过（含上轮碰撞／执行回归，以及参数隔离、快照、原默认值与真实 YAML、非法值校验、显式 IK 上限），9 个启动配置场景通过。36 项原 YAML 数值对照与 6 个阶段函数体经参数引用归一化后对照一致；独立 ROS 节点验证默认＋演示 YAML 的参数叠加、7 个服务与 place 附着检查。未恢复已删除的包内 tests 或空 README，未启动真实硬件，未进行完整机器人规划执行或实机验证。
 - 当前计划 `ExecutionPlan` 拥有任务类型、有序阶段列表、执行策略、预览和选中 MTC Task；阶段按构建时登记的 creator 对象提取，取消名称解析、六格数组与全局阶段范围。任务解的使用期覆盖执行／分步等待，替换前等待旧工作线程退出。
 - 用户选择统一任务内编号：pick/place 都是阶段 1～3，阶段构建函数已合入各自的 task.cpp。`engineer_msg/PickStatus` 新增 `task_type`（NONE=0、PICK=1、PLACE=2），保留消息和话题名；`pick_stage` 也按任务内编号发布。消费者必须同步重编和重启。RViz 显示任务类型，不再用缓存附着状态硬性禁用存矿规划按钮；后端实时检查并回写附着状态。
@@ -73,11 +73,11 @@
 - 既有方向是先参考北理单目关键点 + PnP 兑矿方案的功能与算法链路，按本项目习惯组织代码；这是此前确认的方向，不能据此声称已实现。若用户调整方案，及时更新本文件。
 - 兑矿模型：用户于 2026-12-02 确定使用港科 `RM26_engineer_exchange_model/yolopose/v11.02/best.pt`，后自行移至 `model/pose.pt`。模型元数据保存在 `model/HKUST_openvino_metadata.yaml`，不再使用旧 `model/exchange/` 路径。用户同时调整了取矿模型文件，不擅自还原或改写其改动。
 - 原 `pose.pt` 含 NumPy 2／Albumentations 训练状态，当前 NumPy 1 环境直接加载失败。已保留原件，新增 `tools/prepare_pose_checkpoint.py` 离线生成 `model/pose_inference.pt`，清除训练元数据，541 个网络参数／buffer 与原件逐项一致；定位包默认安装和加载推理副本，运行时保持 NumPy 1.26.4。准备环境与推理环境分开，不能通过升级 ROS 环境到 NumPy 2 规避问题。
-- 兑矿视觉拆包后：`pose_detector` 发布 `/pose_solver/detections`（`PoseDetectionArray`）；`pnp_solver` 发布相机光学系 `/pose_solver/core_observations_camera` 和转换后 `/pose_solver/core_observations`（均为 `CorePoseArray`）。转换目标系默认 `camera_link`，可配置 `base_link` 或留空保持光学系。核心自身原点位姿为 m／单位四元数，保留采集时间。TF 缺失时相机结果保留、转换结果无效，不使用其他时刻 TF 回退。
-- `/pose_solver/core_poses` 保留为只包含转换后有效目标的 `PoseArray`。正式任务优先使用包含候选有效性与质量的 `CorePoseArray`。漏检、解算失败、时间戳／内参异常、TF 失败和断流均显式标记无效／清空有效位姿，不刷新旧观测时间。候选序号仅为逐帧关联，不保证跨帧身份。暂未对接 MTC 或装配动作。
+- 兑矿视觉当前输出（2026-12-06 源码核对）：`pose_detector` 发布 `/pose_solver/detections`（`PoseDetectionArray`）；`pnp_solver` 发布 `/pose_solver/core_observations`（`CorePoseArray`）及 `/pose_solver/object_poses`（`PoseArray`，原 core_poses 已更名）。独立光学系话题已删除，光学系完整 PnP 解仅作为内部中间数据。目标参考系默认 `camera_link`，可配置 `base_link` 或留空保持光学系；严格查询采集时刻 TF，失败时目标系结果无效，不使用其他时刻 TF 回退。
+- 两种输出均使用兑换柱末端中心为原点，位置 m／单位四元数，保留采集时间；先做 TF，再将原始几何 `object_axis_xyz`（默认 +X）表示为输出物体的 +Z，采用最短旋转，不保留完整 PnP 解绕柱轴的转角，不添加 TCP 偏移。质量指标仍对应简化前的 PnP 解。`PoseArray` 只包含有效目标，`CorePoseArray` 还保留失败候选及质量信息。漏检、解算失败、时间戳／内参异常、TF 失败和断流均显式标记无效／清空有效位姿，不刷新旧观测时间。候选序号仅为逐帧关联，不保证跨帧身份。暂未对接 MTC 或装配动作。
 - 当前核心几何参考北理配置（见 `ros2_ws/src/pose_solver/pnp_solver/config/core_points.yaml`），未加入北理 IMU、固定相机平移和执行目标偏移，实物几何及相机外参仍须核对。
 - 2026-12-02 用户确定：detector 暂用 Python，PnP 使用 C++，算法先按北理开源移植，组织习惯对齐本项目。`pnp_solver` 为 `ament_cmake` 包，采用 `include/pnp_solver/`、`src/main.cpp`、`src/pnp_solver_node.cpp` 与独立滤波／配对／解算实现，配置和 launch 保留原入口；不照搬北理目录或新增 TF 包。
-- 当前 PnP 算法与北理 `6c45a0d` 对齐：逐关键点三帧均值、原双目标配对、SQPnP RANSAC（3000 次、3.5 px、0.99）及内点 LM 精修。关键点按 score > 0 参与，ring 仅参与滤波不参与 PnP；移除先前自行加入的 IPPE 分支及内点比例／最大 RMSE／距离门限。RMSE 作为观测质量输出，不能当成实测精度或额外拒绝阈值。
+- 当前 PnP 算法与北理 `6c45a0d` 对齐：逐关键点三帧均值、原双目标配对、调用 solvePnPRansac（flag=SQPNP，最多 3000 次、3.5 px、0.99）及内点 LM 精修。2026-12-06 核对本机 OpenCV 4.5.4 源码：恰好 4 点直接 P3P、5 点直接 EPnP，成功时均将全部点列为内点，不经过 RANSAC 筛点；至少 6 点时以 5 点 EPnP 生成 RANSAC 假设，再用 SQPnP 对内点求解。随后均进入本项目的 LM 精修。Jetson 行为须结合实际 OpenCV 版本核对，不能将 flag 理解为全流程均使用 SQPnP。关键点按 score > 0 参与，ring 仅参与滤波不参与 PnP；移除先前自行加入的 IPPE 分支及内点比例／最大 RMSE／距离门限。RMSE 作为观测质量输出，不能当成实测精度或额外拒绝阈值。
 - C++ 适配保持现有 CameraInfo、消息及采集时刻 TF；输入异常、无目标、断流和相机内参／坐标系变化时重置滤波窗口，恢复后重新预热。候选 0 为本帧右侧、1 为左侧，单目标为 0；不提供跨帧追踪。可见位图沿用本项目模型 12 点顺序，不照抄北理串口的紧凑 11 位布局。
 - 活动包不再依赖 Python PnP。迁移时旧源码与旧构建／安装目录曾备份到 `.cache/pnp_cpp_migration_previous/`；本次验证期间 `.cache/` 已被外部清理，不能再假定备份、验证脚本或实验环境存在。用户删除的旧测试文件保持删除。
 - 2026-12-02 C++ 迁移验证：两包及消息包构建通过；与北理源码对照的 12 帧滤波、66 种配对和 8 组 PnP 输入通过，在本机 OpenCV 4.5.4 下 PnP 数值一致。10 组 ROS 检查覆盖三帧预热、六自由度、毫米转米、朝向与 TF 变换、时间戳、非法输入、断流、内参变化及缺失／错误时刻 TF。真实 CPU 模型联跑通过空白帧同帧通路；参考样图的输入间隔触发断流，未完成三帧有效位姿联跑验证。未启动真实相机、串口、机械臂或验证 Jetson 性能。

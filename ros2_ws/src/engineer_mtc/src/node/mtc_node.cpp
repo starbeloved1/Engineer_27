@@ -36,7 +36,6 @@ MtcNode::MtcNode(const rclcpp::NodeOptions &options) : Node("engineer_mtc", opti
   const auto target_settings = pick::readTargetSettings(*this);
   const auto share = ament_index_cpp::get_package_share_directory("moveit_config");
   const auto energy_urdf = text("scene.energy_urdf", "");
-  parameters::checkNamespaces(*this);
   runtime_.energy_ = std::make_unique<EnergyScene>(
       energy_urdf.empty() ? share + "/energy/energy.urdf" : energy_urdf, object_id,
       runtime_.robot_.base_frame);

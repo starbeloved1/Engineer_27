@@ -57,27 +57,4 @@ inline MotionSettings motion(rclcpp::Node &node, const std::string &prefix,
   return result;
 }
 
-/// 迁移后的旧扁平覆盖应报错，避免使用者以为旧调参仍然生效。
-inline void checkNamespaces(rclcpp::Node &node)
-{
-  for (const auto &entry : node.get_node_parameters_interface()->get_parameter_overrides())
-  {
-    const auto &name = entry.first;
-    if (name.find('.') != std::string::npos)
-      continue;
-    std::string replacement;
-    if (name == "execution_mode")
-      replacement = "execution.mode";
-    else if (name == "pick_max_ik_solutions")
-      replacement = "pick.max_ik_solutions";
-    else if (name == "max_ik_solutions")
-      replacement = "pick.planning_attempts / place.planning_attempts / place.max_ik_solutions";
-    else
-      for (const std::string prefix : {"robot.", "scene.", "execution.", "pick.", "place."})
-        if (node.has_parameter(prefix + name))
-          replacement += (replacement.empty() ? "" : " / ") + prefix + name;
-    if (!replacement.empty())
-      throw std::invalid_argument("旧 MTC 参数 " + name + " 已迁移，请使用 " + replacement);
-  }
-}
 } // namespace engineer_mtc::parameters
