@@ -4,6 +4,7 @@
 #include "engineer_mtc/node/task_executor.hpp"
 #include "engineer_mtc/pick/planner.hpp"
 #include "engineer_mtc/place/planner.hpp"
+#include "engineer_mtc/exchange/planner.hpp"
 #include <moveit/task_constructor/storage.h>
 #include <algorithm>
 #include <functional>
@@ -16,7 +17,9 @@ void TaskPlanner::plan(PlanRequest request, Trigger::Response &response)
 {
   // 检查
   const bool is_place = request == PlanRequest::Place;
-  const std::string task_name = is_place ? "持矿存车" : "外部取矿";
+  const bool is_exchange = request == PlanRequest::Exchange;
+  const auto kind = is_exchange ? TaskKind::Exchange : is_place ? TaskKind::Place : TaskKind::Pick;
+  const std::string task_name = is_exchange ? "兑矿抓柱" : is_place ? "持矿存车" : "外部取矿";
   std::unique_lock<std::mutex> command(runtime_.command_mutex_);
   if (runtime_.busy_.exchange(true))
   {
@@ -52,7 +55,7 @@ void TaskPlanner::plan(PlanRequest request, Trigger::Response &response)
   {
     std::lock_guard<std::mutex> l(runtime_.state_mutex_);
     ++runtime_.status_.task_id;
-    runtime_.status_.task_type = static_cast<uint8_t>(is_place ? TaskKind::Place : TaskKind::Pick);
+    runtime_.status_.task_type = static_cast<uint8_t>(kind);
   }
   feedback_.setStatus(Status::PLANNING, 0, "规划" + task_name);
   command.unlock();
@@ -60,15 +63,18 @@ void TaskPlanner::plan(PlanRequest request, Trigger::Response &response)
   feedback_.clearPreview();
   try
   {
-    auto result = is_place ? place::PlacePlanner(node_, runtime_, feedback_, target_, *this).plan()
-                           : pick::PickPlanner(node_, runtime_, feedback_, target_, *this)
-                                 .plan(request == PlanRequest::Manual);
+    auto result =
+        is_exchange ? exchange::ExchangePlanner(node_, runtime_, feedback_, target_, *this).plan()
+        : is_place  ? place::PlacePlanner(node_, runtime_, feedback_, target_, *this).plan()
+                    : pick::PickPlanner(node_, runtime_, feedback_, target_, *this)
+                         .plan(request == PlanRequest::Manual);
     std::lock_guard<std::mutex> commit(runtime_.command_mutex_);
     if (runtime_.cancel_requested_)
       throw std::runtime_error("规划已取消");
     if (result.preview.trajectory.empty())
       throw std::runtime_error("完整解没有运动轨迹");
     runtime_.current_plan_ = std::make_unique<ExecutionPlan>(std::move(result));
+    runtime_.required_mode_ = runtime_.current_plan_->required_mode;
     feedback_.publishTrajectory(runtime_.current_plan_->preview);
     runtime_.plan_valid_ = true;
     response.success = true;

@@ -13,10 +13,10 @@ namespace sim_controller
 {
 namespace
 {
-const std::array<const char *, 7> service_names{
-    "plan", "plan_manual", "plan_place", "execute", "next_stage", "cancel", "replay"};
-const std::array<const char *, 7> button_names{
-    "视觉取矿规划", "手动目标规划", "持矿存车规划", "执行", "下一阶段", "取消任务", "重播规划（仅预览）"};
+const std::array<const char *, 8> service_names{
+    "plan", "plan_manual", "plan_place", "execute", "next_stage", "cancel", "replay", "plan_exchange"};
+const std::array<const char *, 8> button_names{
+    "视觉取矿规划", "手动目标规划", "持矿存车规划", "执行", "下一阶段", "取消任务", "重播规划（仅预览）", "兑矿抓柱规划"};
 const std::array<const char *, 8> phase_names{
     "空闲", "规划中", "规划就绪", "执行中", "等待下一阶段", "成功", "失败", "已取消"};
 } // namespace
@@ -76,7 +76,7 @@ void MtcPanel::onInitialize()
     commands_[i].client = node_->create_client<Trigger>(
         std::string("/engineer_mtc/") + service_names[i]);
   status_subscription_ = node_->create_subscription<Status>(
-      "/engineer_mtc/pick_status", rclcpp::QoS(1).reliable().transient_local(),
+      "/engineer_mtc/task_status", rclcpp::QoS(1).reliable().transient_local(),
       [this](Status::ConstSharedPtr status) { updateStatus(*status); });
   timer_->start(50);
 }
@@ -125,7 +125,8 @@ void MtcPanel::updateStatus(const Status &status)
   status_received_ = true;
   const auto phase = status.phase < phase_names.size() ? phase_names[status.phase] : "未知状态";
   const char *task = status.task_type == Status::TASK_PICK ? "取矿" :
-                     status.task_type == Status::TASK_PLACE ? "存矿" : "无任务";
+                     status.task_type == Status::TASK_PLACE ? "存矿" :
+                     status.task_type == Status::TASK_EXCHANGE ? "兑矿" : "无任务";
   status_label_->setText(QString("%5 · 任务 %1 · 阶段 %2 · %3 · %4")
       .arg(static_cast<qulonglong>(status.task_id)).arg(status.stage)
       .arg(phase).arg(QString::fromStdString(status.execution_mode)).arg(task));
@@ -153,7 +154,8 @@ void MtcPanel::updateControls()
       status_received_ && !pending && status_.phase == Status::READY,
       status_received_ && !pending && waiting && status_.execution_mode == "step",
       pending || working || waiting || (status_received_ && status_.phase == Status::READY),
-      status_received_ && !pending && !working && status_.phase != Status::IDLE};
+      status_received_ && !pending && !working && status_.phase != Status::IDLE,
+      can_plan};
   for (size_t i = 0; i < commands_.size(); ++i)
   {
     const auto &command = commands_[i];

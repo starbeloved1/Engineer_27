@@ -23,6 +23,7 @@ target_link_libraries(engineer_hardware serial_protocol Threads::Threads)
 pluginlib_export_plugin_description_file(hardware_interface serial_driver.xml)
 
 add_executable(hardware_supervisor src/hardware_supervisor.cpp)
+target_include_directories(hardware_supervisor PRIVATE include)
 ament_target_dependencies(hardware_supervisor rclcpp controller_manager_msgs engineer_msg)
 install(TARGETS serial_protocol engineer_hardware EXPORT export_serial_driver
   ARCHIVE DESTINATION lib LIBRARY DESTINATION lib RUNTIME DESTINATION bin)

@@ -17,7 +17,7 @@ public:
 
 private:
   using Trigger = std_srvs::srv::Trigger;
-  using Status = engineer_msg::msg::PickStatus;
+  using Status = engineer_msg::msg::TaskStatus;
   using Execute = moveit_task_constructor_msgs::action::ExecuteTaskSolution;
   using GoalHandle = rclcpp_action::ClientGoalHandle<Execute>;
 

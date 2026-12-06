@@ -298,7 +298,7 @@ bool EngineerHardware::freshLocked() const
 }
 bool EngineerHardware::enabledLocked() const
 {
-  return active_ && freshLocked() && feedback_.mode == 2 && !(feedback_.grip_state & 6) &&
+  return active_ && freshLocked() && isAutomaticMode(feedback_.mode) && !(feedback_.grip_state & 6) &&
          claimed_ == kAllJoints && !require_stop_;
 }
 unsigned EngineerHardware::interfaceMask(const std::vector<std::string> &names) const
@@ -313,7 +313,7 @@ Result EngineerHardware::prepare_command_mode_switch(const std::vector<std::stri
 {
   std::lock_guard<std::mutex> lock(mutex_);
   const unsigned starting = interfaceMask(start), remaining = claimed_ & ~interfaceMask(stop);
-  if (starting && (!active_ || !freshLocked() || feedback_.mode != 2 ||
+  if (starting && (!active_ || !freshLocked() || !isAutomaticMode(feedback_.mode) ||
                    (feedback_.grip_state & 6) || (require_stop_ && remaining))) return Result::ERROR;
   return Result::OK;
 }
@@ -326,7 +326,7 @@ Result EngineerHardware::perform_command_mode_switch(const std::vector<std::stri
   const unsigned starting = interfaceMask(start);
   if (starting)
   {
-    if (!active_ || !freshLocked() || feedback_.mode != 2 || (feedback_.grip_state & 6) || require_stop_)
+    if (!active_ || !freshLocked() || !isAutomaticMode(feedback_.mode) || (feedback_.grip_state & 6) || require_stop_)
       return Result::ERROR;
     for (size_t i = 0; i < kJoints; ++i)
       if (starting & (1u << i)) command_[i] = feedback_.position[i];
@@ -358,7 +358,7 @@ Result EngineerHardware::read(const rclcpp::Time &, const rclcpp::Duration &)
     return Result::ERROR;
   }
   position_ = feedback_.position; velocity_ = feedback_.velocity;
-  if (read_epoch_ != epoch_ || feedback_.mode != 2 || require_stop_)
+  if (read_epoch_ != epoch_ || !isAutomaticMode(feedback_.mode) || require_stop_)
   {
     command_ = position_;
     read_epoch_ = epoch_;
@@ -379,7 +379,7 @@ Result EngineerHardware::write(const rclcpp::Time &, const rclcpp::Duration &)
     validatePositions(command_);
     const auto frame = encodeCommand(command_);
     target_ = command_; target_epoch_ = epoch_;
-    if (mock_ && mock_mode_.load() == 2 &&
+    if (mock_ && isAutomaticMode(mock_mode_.load()) &&
         std::chrono::duration<double>(Clock::now() - last_mock_tx_).count() >= 1 / tx_rate_)
     {
       // 虚拟 MCU 在 write() 采纳目标，下一次 read() 返回量化后的实际状态。

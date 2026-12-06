@@ -6,6 +6,10 @@
 
 namespace serial_driver
 {
+inline constexpr bool isAutomaticMode(uint8_t mode)
+{
+  return mode == 2 || mode == 3;
+}
 constexpr size_t kArmJoints = 6;
 constexpr size_t kJoints = 7;
 constexpr size_t kTxSize = 17;
@@ -32,7 +36,11 @@ class FeedbackParser
 public:
   std::vector<Feedback> append(const uint8_t *data, size_t size);
   void clear();
-  uint64_t rejected() const { return rejected_; }
+  uint64_t rejected() const
+  {
+    return rejected_;
+  }
+
 private:
   std::vector<uint8_t> buffer_;
   uint64_t rejected_ = 0;

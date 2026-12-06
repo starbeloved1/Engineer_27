@@ -1,3 +1,4 @@
+#include "serial_driver/protocol.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -11,7 +12,7 @@
 namespace serial_driver
 {
 // MCU 控制权变化时，停用轨迹控制器以清除旧轨迹；重新允许自动控制后再激活。
-// 不负责调用 MTC 的 plan/execute，不把 mode=2 的每一帧当作新的任务请求。
+// 不负责调用 MTC 的 plan/execute，不把 mode=2/3 的每一帧当作新的任务请求。
 class HardwareSupervisor : public rclcpp::Node
 {
 public:
@@ -85,7 +86,7 @@ private:
   }
   bool allowed() const
   {
-    return status_ && status_->feedback_valid && !status_->faulted && status_->mode == 2 &&
+    return status_ && status_->feedback_valid && !status_->faulted && isAutomaticMode(status_->mode) &&
            !(status_->gripper_state & 6) &&
            std::chrono::duration<double>(std::chrono::steady_clock::now() - received_at_).count() <= timeout_ &&
            std::abs((now() - rclcpp::Time(status_->header.stamp)).seconds()) <= timeout_;

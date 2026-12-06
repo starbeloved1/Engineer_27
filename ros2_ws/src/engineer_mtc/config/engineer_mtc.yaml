@@ -1,15 +1,17 @@
 engineer_mtc:
   ros__parameters:
-    # 同一机器人的规划模型与工具标定。
+    # 机器人公用参数
     robot:
       base_frame: base_link
       planning_group: arm_control
       tip_link: link_6
       gripper_group: gripper
-      tip_to_tcp_xyz: [0.12, 0.0, 0.0] # TCP 沿 link_6 正 X 偏移 12 cm
+      velocity_scaling: 0.2 # 三种任务共用的速度比例
+      acceleration_scaling: 0.7 # 三种任务共用的加速度比例
+      tip_to_tcp_xyz: [0.12, 0.0, 0.0] # TCP 沿 link_6 正 X 偏移
       tip_to_tcp_rpy: [0.0, 0.0, 0.0]
 
-    # pick/place 共用的能量单元场景资源。
+    # pick/place 共用的能量单元场景资源
     scene:
       object_id: energy
       energy_urdf: ""
@@ -30,8 +32,6 @@ engineer_mtc:
       planning_time: 5.0 # s，规划预算
       planning_attempts: 10 # OMPL 规划尝试次数
       max_ik_solutions: 20 # 预抓取 IK 候选解上限
-      velocity_scaling: 0.2
-      acceleration_scaling: 0.7
       cartesian_step: 0.005 # m，直线插值步长
       object_to_tcp_xyz: [-0.000734251986318, -0.001468988580768, 0.004329394048142] # m
       object_to_tcp_rpy: [0.002550760731211, -0.000000107428275, -0.000003732645167] # rad
@@ -48,8 +48,6 @@ engineer_mtc:
       planning_time: 5.0
       planning_attempts: 10
       max_ik_solutions: 10 # 存矿 IK 候选解上限
-      velocity_scaling: 0.2
-      acceleration_scaling: 0.7
       cartesian_step: 0.005
       approach_axis: [1.0, 0.0, 0.0] # TCP 坐标系下的退爪参考方向
       touch_links: [link_6]
@@ -58,3 +56,20 @@ engineer_mtc:
       retreat_distance: 0.07 # m
       storage_xyz: [-0.277770576390778, 0.230947485257963, 0.19]
       storage_rpy: [3.141592653589793, 0.0, 2.09439510]
+
+    exchange:
+      pose_topic: /pose_solver/object_poses
+      target_index: 0
+      target_average_samples: 5
+      target_average_max_age: 5.0
+      max_target_age: 1.5
+      planning_pipeline: ompl
+      planner_id: RRTConnectkConfigDefault
+      planning_time: 5.0
+      planning_attempts: 10
+      max_ik_solutions: 20
+      cartesian_step: 0.005
+      object_to_tcp_xyz: [0.0, 0.0, 0.10] # 沿目标自身 +Z 偏移
+      object_to_tcp_rpy: [0.0, 0.0, 0.0]
+      approach_axis: [1.0, 0.0, 0.0] # 抓取 TCP 的接近方向
+      pregrasp_distance: 0.12

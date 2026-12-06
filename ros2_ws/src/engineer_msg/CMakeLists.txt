@@ -6,7 +6,7 @@ find_package(std_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
-  "msg/PickStatus.msg"
+  "msg/TaskStatus.msg"
   "msg/HardwareStatus.msg"
   "msg/Keypoint2D.msg"
   "msg/PoseDetection.msg"

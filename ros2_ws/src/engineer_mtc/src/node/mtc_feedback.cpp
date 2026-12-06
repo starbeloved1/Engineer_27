@@ -72,7 +72,7 @@ void MtcFeedback::setStatus(uint8_t phase, uint8_t stage, const std::string &det
   if (phase == Status::CANCELED)
     clearPreview();
   publishStatus();
-  RCLCPP_INFO(node_.get_logger(), "pick stage=%u phase=%u: %s", stage, phase, detail.c_str());
+  RCLCPP_INFO(node_.get_logger(), "task stage=%u phase=%u: %s", stage, phase, detail.c_str());
 }
 
 void MtcFeedback::publishStatus()
@@ -105,15 +105,22 @@ void MtcFeedback::publishTargets(const GraspTargets &targets,
 }
 
 void MtcFeedback::publishPreview(const Eigen::Isometry3d &start, const Eigen::Isometry3d &end,
-                                 bool place)
+                                 TaskKind kind)
 {
+  const bool place = kind == TaskKind::Place;
+  const bool exchange = kind == TaskKind::Exchange;
   const auto &frame = runtime_.robot_.base_frame;
   visualization_msgs::msg::MarkerArray preview;
   preview.markers.push_back(axes(frame, 0, start));
   preview.markers.push_back(axes(frame, 1, end));
-  preview.markers.push_back(
-      label(frame, 2, start.translation(), place ? "Pre-storage" : "Pregrasp"));
-  preview.markers.push_back(label(frame, 3, end.translation(), place ? "Storage" : "Grasp"));
+  preview.markers.push_back(label(frame, 2, start.translation(),
+                                  place      ? "Pre-storage"
+                                  : exchange ? "Exchange pregrasp"
+                                             : "Pregrasp"));
+  preview.markers.push_back(label(frame, 3, end.translation(),
+                                  place      ? "Storage"
+                                  : exchange ? "Pillar grip"
+                                             : "Grasp"));
   auto arrow = marker(frame, 4, Marker::ARROW);
   arrow.points = {point(start.translation()), point(end.translation())};
   arrow.scale.x = .004;
@@ -123,6 +130,17 @@ void MtcFeedback::publishPreview(const Eigen::Isometry3d &start, const Eigen::Is
   arrow.color.g = place ? .85 : .60;
   arrow.color.b = place ? 1.0 : .15;
   preview.markers.push_back(std::move(arrow));
+  runtime_.preview_pub_->publish(preview);
+}
+
+void MtcFeedback::publishObjectTarget(const geometry_msgs::msg::PoseStamped &target)
+{
+  runtime_.object_pub_->publish(target);
+  clearPreview();
+  const auto pose = poseTransform(target.pose);
+  visualization_msgs::msg::MarkerArray preview;
+  preview.markers.push_back(axes(target.header.frame_id, 0, pose));
+  preview.markers.push_back(label(target.header.frame_id, 2, pose.translation(), "Target"));
   runtime_.preview_pub_->publish(preview);
 }
 

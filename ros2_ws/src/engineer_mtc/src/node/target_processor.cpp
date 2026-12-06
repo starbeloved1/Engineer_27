@@ -8,6 +8,16 @@ namespace engineer_mtc
 {
 geometry_msgs::msg::PoseStamped TargetProcessor::selectTarget(bool manual)
 {
+  return select(pick_, manual);
+}
+
+geometry_msgs::msg::PoseStamped TargetProcessor::selectExchangeTarget()
+{
+  return select(exchange_, false);
+}
+
+geometry_msgs::msg::PoseStamped TargetProcessor::select(Input &input, bool manual)
+{
   geometry_msgs::msg::PoseStamped target;
   std::vector<geometry_msgs::msg::PoseStamped> samples;
   {
@@ -24,16 +34,16 @@ geometry_msgs::msg::PoseStamped TargetProcessor::selectTarget(bool manual)
       if (!runtime_.manual_)
         throw std::runtime_error("未收到手动目标");
       target = *runtime_.manual_;
-      if (target.header.frame_id.empty() || !fresh(target.header.stamp, settings_.max_age))
+      if (target.header.frame_id.empty() || !fresh(target.header.stamp, input.settings.max_age))
         throw std::runtime_error("目标坐标系为空或过期");
       poseTransform(target.pose);
       return target;
     }
-    if (!runtime_.vision_ || settings_.index >= static_cast<int>(runtime_.vision_->poses.size()))
+    if (!input.latest || input.settings.index >= static_cast<int>(input.latest->poses.size()))
       throw std::runtime_error("没有有效视觉目标");
-    samples = runtime_.vision_history_.recent(node_.now().seconds(), settings_.average_max_age,
-                                              static_cast<size_t>(settings_.average_samples),
-                                              settings_.max_age);
+    samples = input.history.recent(node_.now().seconds(), input.settings.average_max_age,
+                                   static_cast<size_t>(input.settings.average_samples),
+                                   input.settings.max_age);
   }
   // 每帧先按自己的采集时刻变换到 base，避免相机 TF 的变化被混入均值。
   std::vector<geometry_msgs::msg::Pose> poses;
@@ -43,8 +53,9 @@ geometry_msgs::msg::PoseStamped TargetProcessor::selectTarget(bool manual)
   target.header = samples.front().header; // 保留最旧样本时间戳，保守判断均值的新鲜度。
   target.header.frame_id = runtime_.robot_.base_frame;
   target.pose = averagePoses(poses);
-  if ((node_.now() - rclcpp::Time(samples.back().header.stamp)).seconds() > settings_.max_age ||
-      (node_.now() - rclcpp::Time(target.header.stamp)).seconds() > settings_.average_max_age)
+  if ((node_.now() - rclcpp::Time(samples.back().header.stamp)).seconds() >
+          input.settings.max_age ||
+      (node_.now() - rclcpp::Time(target.header.stamp)).seconds() > input.settings.average_max_age)
     throw std::runtime_error("视觉取样在坐标变换期间已过期，请重试");
   return target;
 }
@@ -99,35 +110,63 @@ void TargetProcessor::previewTarget()
   std::lock_guard<std::mutex> scene_lock(runtime_.scene_mutex_);
   if (runtime_.busy_ || runtime_.owned_)
     return;
+  TargetSource source = TargetSource::Pick;
   bool manual = false;
   {
-    std::lock_guard<std::mutex> l(runtime_.input_mutex_);
-    manual =
-        runtime_.manual_ && (!runtime_.vision_ || rclcpp::Time(runtime_.manual_->header.stamp) >
-                                                      rclcpp::Time(runtime_.vision_->header.stamp));
+    std::lock_guard<std::mutex> lock(runtime_.input_mutex_);
+    if (runtime_.hardware_ && runtime_.hardware_->feedback_valid && !runtime_.hardware_->faulted &&
+        runtime_.hardware_->mode == 3)
+      source = TargetSource::Exchange;
+    manual = source == TargetSource::Pick && runtime_.manual_ &&
+             (!pick_.latest || rclcpp::Time(runtime_.manual_->header.stamp) >
+                                   rclcpp::Time(pick_.latest->header.stamp));
+  }
+  if (preview_source_ != source)
+  {
+    feedback_.clearPreview();
+    preview_source_ = source;
   }
   bool valid = false;
   try
   {
-    const auto target = selectTarget(manual);
+    if (source == TargetSource::Exchange)
+      clearPickPreviewLocked();
+    const auto target =
+        source == TargetSource::Exchange ? selectExchangeTarget() : selectTarget(manual);
     const auto pose = targetInBase(target);
-    const auto now_steady = std::chrono::steady_clock::now();
-    if (runtime_.preview_visible_ &&
-        now_steady - runtime_.last_preview_update_ < std::chrono::seconds(1))
+    if (source == TargetSource::Exchange)
+    {
+      auto object = target;
+      object.header.frame_id = runtime_.robot_.base_frame;
+      object.pose = transformPose(pose);
+      feedback_.publishObjectTarget(object);
       valid = true;
+    }
     else
     {
-      valid = runtime_.energy_->put(pose);
-      if (valid)
-        runtime_.last_preview_update_ = now_steady;
+      const auto now_steady = std::chrono::steady_clock::now();
+      if (runtime_.preview_visible_ &&
+          now_steady - runtime_.last_preview_update_ < std::chrono::seconds(1))
+        valid = true;
+      else
+      {
+        valid = runtime_.energy_->put(pose);
+        if (valid)
+          runtime_.last_preview_update_ = now_steady;
+      }
     }
   }
   catch (const std::exception &)
   {
   }
-  if (!valid && runtime_.preview_visible_)
-    runtime_.energy_->remove();
-  runtime_.preview_visible_ = valid;
+  if (source == TargetSource::Pick)
+  {
+    if (!valid && runtime_.preview_visible_)
+      runtime_.energy_->remove();
+    runtime_.preview_visible_ = valid;
+  }
+  else if (!valid)
+    feedback_.clearPreview();
   bool changed;
   {
     std::lock_guard<std::mutex> l(runtime_.state_mutex_);
@@ -148,12 +187,29 @@ void TargetProcessor::checkFreshJoints()
     throw std::runtime_error("缺少新鲜 /joint_states");
 }
 
-void TargetProcessor::updateVision(geometry_msgs::msg::PoseArray::ConstSharedPtr m)
+void TargetProcessor::updateVision(geometry_msgs::msg::PoseArray::ConstSharedPtr message,
+                                   TargetSource source)
 {
-  std::lock_guard<std::mutex> l(runtime_.input_mutex_);
-  runtime_.vision_ = m;
-  runtime_.vision_history_.push(*m, static_cast<size_t>(settings_.index),
-                                static_cast<size_t>(settings_.average_samples), settings_.max_age);
+  std::lock_guard<std::mutex> lock(runtime_.input_mutex_);
+  auto &input = source == TargetSource::Exchange ? exchange_ : pick_;
+  input.latest = message;
+  input.history.push(*message, static_cast<size_t>(input.settings.index),
+                     static_cast<size_t>(input.settings.average_samples), input.settings.max_age);
+}
+
+void TargetProcessor::clearPickPreviewLocked()
+{
+  if (!runtime_.preview_visible_)
+    return;
+  if (!runtime_.energy_->removePreview())
+    throw std::runtime_error("无法撤销未附着的取矿预览");
+  runtime_.preview_visible_ = false;
+}
+
+void TargetProcessor::clearPickPreview()
+{
+  std::lock_guard<std::mutex> lock(runtime_.scene_mutex_);
+  clearPickPreviewLocked();
 }
 
 void TargetProcessor::updateManual(geometry_msgs::msg::PoseStamped::ConstSharedPtr m)

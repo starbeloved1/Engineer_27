@@ -55,7 +55,7 @@ TargetSettings readTargetSettings(rclcpp::Node &node)
 
 ExecutionPlan PickPlanner::plan(bool manual)
 {
-  using Status = engineer_msg::msg::PickStatus;
+  using Status = engineer_msg::msg::TaskStatus;
   const auto settings = readSettings(node_, runtime_.robot_, runtime_.energy_->objectId());
   if (runtime_.energy_->attached())
     throw std::runtime_error("矿仍附着，不能用新目标覆盖；先处理当前持物状态");
@@ -80,7 +80,7 @@ ExecutionPlan PickPlanner::plan(bool manual)
   }
   feedback_.publishTargets(targets, target.header.stamp);
   feedback_.publishPreview(targets.pregrasp_tip_base * settings.motion.robot.tip_to_tcp,
-                           targets.grasp_tcp_base, false);
+                           targets.grasp_tcp_base, TaskKind::Pick);
   const CollisionMatrix baseline(runtime_.energy_->collisionMatrix());
   auto main = createPregraspTask(node_.shared_from_this(), settings, targets, baseline);
   main.task->init();

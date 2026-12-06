@@ -74,6 +74,17 @@ void EnergyScene::remove()
   scene_.removeCollisionObjects({model_.id});
 }
 
+bool EnergyScene::removePreview()
+{
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (!scene_.getAttachedObjects({model_.id}).empty())
+    return false;
+  moveit_msgs::msg::CollisionObject object;
+  object.id = model_.id;
+  object.operation = moveit_msgs::msg::CollisionObject::REMOVE;
+  return scene_.applyCollisionObject(object);
+}
+
 // 查询矿和机械臂的附着情况
 bool EnergyScene::attached()
 {

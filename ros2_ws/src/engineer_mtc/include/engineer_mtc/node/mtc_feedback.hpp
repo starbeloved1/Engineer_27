@@ -9,7 +9,7 @@ class MtcFeedback
 {
 public:
   using Trigger = std_srvs::srv::Trigger;
-  using Status = engineer_msg::msg::PickStatus;
+  using Status = engineer_msg::msg::TaskStatus;
   using Execute = moveit_task_constructor_msgs::action::ExecuteTaskSolution;
   using GoalHandle = rclcpp_action::ClientGoalHandle<Execute>;
 
@@ -19,7 +19,8 @@ public:
   void setStatus(uint8_t phase, uint8_t stage, const std::string &detail);
   void publishStatus();
   void publishTargets(const GraspTargets &targets, const builtin_interfaces::msg::Time &stamp);
-  void publishPreview(const Eigen::Isometry3d &start, const Eigen::Isometry3d &end, bool place);
+  void publishPreview(const Eigen::Isometry3d &start, const Eigen::Isometry3d &end, TaskKind kind);
+  void publishObjectTarget(const geometry_msgs::msg::PoseStamped &target);
   void clearPreview();
   void publishTrajectory(const moveit_msgs::msg::DisplayTrajectory &trajectory);
 

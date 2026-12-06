@@ -27,7 +27,9 @@ ros2_ws/src/
 
 ## 公共消息
 
-所有项目自定义消息集中在 [engineer_msg](ros2_ws/src/engineer_msg/README.md)：`PickStatus`、`HardwareStatus`、`Keypoint2D`、`PoseDetection`、`PoseDetectionArray`、`CorePose`、`CorePoseArray`。串口、MTC、RViz 面板及兑矿视觉统一依赖本包。
+所有项目自定义消息集中在 [engineer_msg](ros2_ws/src/engineer_msg/)：`TaskStatus`、`HardwareStatus`、`Keypoint2D`、`PoseDetection`、`PoseDetectionArray`、`CorePose`、`CorePoseArray`。串口、MTC、RViz 面板及兑矿视觉统一依赖本包。
+
+MTC 综合任务状态发布到 `/engineer_mtc/task_status`（`engineer_msg/msg/TaskStatus`），阶段简报发布到 `/engineer_mtc/task_stage`（`std_msgs/msg/UInt8`）；取矿、存矿、兑矿通过 `task_type` 区分。
 
 迁移保持消息字段和话题名称，消息类型前缀统一为 `engineer_msg/msg/...`。外部订阅脚本或工具配置若指定旧类型名，需要同步更新并重新构建。
 
@@ -96,25 +98,44 @@ Jetson 运行 `./run.sh mode:=mtc use_rviz:=false`，Ubuntu 22.04 电脑运行 `
 }
 ```
 
-MTC 参数现按 `robot`（模型与工具）、`scene`（矿场景资源）、`execution`（执行）、`pick`（取矿）和 `place`（存矿）分组。JSON 按相同层级覆盖，例如 `"pick": {"pregrasp_distance": 0.12}`；只覆盖指定字段，组内其他字段保留。ROS 命令行使用点号名称，例如 `-p pick.pregrasp_distance:=0.12`。IK 候选数分别为 `pick.max_ik_solutions`、`place.max_ik_solutions`，OMPL 尝试次数分别为各自的 `planning_attempts`。
+MTC 参数现按 `robot`（模型、工具及公共运动缩放）、`scene`（矿场景资源）、`execution`（执行）、`pick`（取矿）、`place`（存矿）和 `exchange`（兑矿抓柱）分组。JSON 按相同层级覆盖，例如 `"pick": {"pregrasp_distance": 0.12}`；只覆盖指定字段，组内其他字段保留。ROS 命令行使用点号名称，例如 `-p pick.pregrasp_distance:=0.12`。IK 候选数分别为 `pick.max_ik_solutions`、`place.max_ik_solutions`，OMPL 尝试次数分别为各自的 `planning_attempts`。
+
+速度与加速度缩放统一在 `robot.velocity_scaling`、`robot.acceleration_scaling` 设置，pick/place/exchange 共用，取值范围为 `(0, 1]`。包内默认分别为 0.2、0.7，演示配置分别为 0.5、0.5。
 
 机器人、场景资源和目标订阅／采样配置在启动时固定；动作参数由对应 planner 每次规划时读取，已生成的计划保留当时的参数。
 
 `debug: true` 时，启动脚本先读取包内 YAML，再合并显式配置文件，最后应用 `parameters`。合并结果保存在 `.cache/startup/`，并通过现有 launch 参数传给节点。设置为 `null` 或移除某个参数即可沿用基础配置。字段名称和类型按基础 YAML 校验，距离单位沿用原参数定义。
 
-`mock_mode` 仅在模拟硬件下生效，1 为手动，2 为自动取矿，3 为兑矿预留。`execution.mode` 可选 `auto` 或 `step`。
+`mock_mode` 仅在模拟硬件下生效，1 为手动，2 为自动取矿，3 为兑矿抓柱。`execution.mode` 可选 `auto` 或 `step`。
 
 修改后重新运行 `./run.sh` 生效。`debug: false` 时使用包内比赛配置，跳过 `parameters` 覆盖。
 
 ## RViz 任务控制
 
-构建 `sim_controller` 后，本机和远程 MTC RViz 都会加载 **MTC 控制**面板，提供视觉取矿规划、手动目标规划、持矿存车规划、执行、下一阶段、取消和重播规划按钮。面板调用现有 MTC 服务，并显示 `/engineer_mtc/pick_status` 的任务类型、任务内阶段和结果。
+构建 `sim_controller` 后，本机和远程 MTC RViz 都会加载 **MTC 控制**面板，提供视觉取矿规划、手动目标规划、持矿存车规划、执行、下一阶段、取消和重播规划按钮。面板调用现有 MTC 服务，并显示 `/engineer_mtc/task_status` 的任务类型、任务内阶段和结果。
 
 本机和远程使用同一份 `sim_controller/config/mtc.rviz`，默认显示当前任务的完整轨迹动画、规划场景、当前机器人、取矿与存车 TCP 标记，以及当前矿和槽内矿显示。
 
 “重播规划（仅预览）”调用 `/engineer_mtc/replay`，从头播放最近成功规划的完整动画，不驱动机械臂。取矿和存车均按各自阶段 1–3 连续预览，通过状态中的 `task_type` 区分。存车可以独立请求，由后端检查当前矿的场景附着状态。新规划会作废旧预览缓存。规划就绪后可直接再次点击视觉取矿规划。面板等待服务超过 120 秒会清除本地等待，但不会擅自取消后台任务；后台规划期间仍可点击取消任务。
 
 需要逐阶段调试时，将 JSON 中的 `parameters.engineer_mtc.execution.mode` 设为 `step`，规划后点击执行，收到等待下一阶段状态后点击下一阶段。`auto` 模式连续执行当前任务。手动目标规划使用节点已有的手动位姿缓存。
+
+### 兑矿抓柱调试
+
+兑矿视觉与 MTC 使用现有两个入口，可在不同终端分别启动：
+
+```bash
+./run.sh --config config/pose.json
+./run.sh --config config/exchange.json
+```
+
+`exchange.json` 默认使用模拟硬件、mode 3 和分步执行，第二个入口不重复启动相机。比赛默认启动组合保持现状，尚未自动加入 pose 视觉链路。真实机器人需单独配置实际硬件，以上模拟结果不代表实机通过。
+
+在 RViz 点击“兑矿抓柱规划”，或调用 `/engineer_mtc/plan_exchange`（`std_srvs/srv/Trigger`）；再沿用 `execute`、`next_stage`、`cancel`、`replay`。一次任务保存两个 MTC Task，分别为阶段 1“开爪、到预抓取位”和阶段 2“前进、闭爪”；两段都规划成功才提交，`TaskStatus.task_type=TASK_EXCHANGE`。消息包和面板需一起重编、重启。
+
+`engineer_mtc.yaml` 的 `exchange` 分组独立调参：默认订阅 `/pose_solver/object_poses`，取 5 帧连续观测并按各自采集时刻转到 `base_link` 后平均。默认 `object_to_tcp_xyz: [0.0, 0.0, 0.10]`，表示从目标原点沿其自身 +Z 偏移 10 cm；`object_to_tcp_rpy` 为零。沿抓取 TCP 的 +X 接近，`pregrasp_distance` 默认 0.12 m，预抓取位沿 −X 退开同等距离；目标到 TCP 偏移、方向、规划预算及 IK 参数可单独调整，速度与加速度缩放由 `robot` 统一设置。
+
+首版兑换柱只作为位姿目标，不新增柱体碰撞模型、不附着矿，保留现有场景与自碰撞检查。夹爪反馈继续发布，额外到位确认同 pick 暂时停用；成功表示前进夹紧动作完成，不作为已可靠夹持或装配成功的证明。mode 2 执行 pick/place，mode 3 执行 exchange；模式切换会取消活动任务、作废旧计划，不自动续跑。
 
 ## 辅助工具
 

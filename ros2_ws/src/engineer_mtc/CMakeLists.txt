@@ -35,6 +35,9 @@ add_library(engineer_mtc_core STATIC
   src/place/planner.cpp
   src/place/execution.cpp
   src/place/task.cpp
+  src/exchange/planner.cpp
+  src/exchange/execution.cpp
+  src/exchange/task.cpp
   src/shared/motion_stages.cpp
   src/node/task_executor.cpp
   src/shared/energy_scene.cpp

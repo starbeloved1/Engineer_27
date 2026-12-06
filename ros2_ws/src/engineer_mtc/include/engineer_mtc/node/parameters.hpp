@@ -50,8 +50,6 @@ inline MotionSettings motion(rclcpp::Node &node, const std::string &prefix,
   result.pipeline = read(node, prefix + ".planning_pipeline", std::string("ompl"));
   result.planner_id = read(node, prefix + ".planner_id", std::string("RRTConnectkConfigDefault"));
   result.planning_time = positive(node, prefix + ".planning_time", 5., 30.);
-  result.velocity_scale = positive(node, prefix + ".velocity_scaling", .2, 1.);
-  result.acceleration_scale = positive(node, prefix + ".acceleration_scaling", .2, 1.);
   result.cartesian_step = positive(node, prefix + ".cartesian_step", .005);
   result.planning_attempts = count(node, prefix + ".planning_attempts", 10);
   return result;

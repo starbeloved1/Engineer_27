@@ -59,11 +59,11 @@ PlaceTarget PlacePlanner::inspectTarget(const Settings &settings)
 
 ExecutionPlan PlacePlanner::plan()
 {
-  using Status = engineer_msg::msg::PickStatus;
+  using Status = engineer_msg::msg::TaskStatus;
   const auto settings = readSettings(node_, runtime_.robot_, runtime_.energy_->objectId());
   const auto target = inspectTarget(settings);
   auto &runtime = runtime_;
-  feedback_.publishPreview(target.prestorage_tcp, target.storage_tcp, true);
+  feedback_.publishPreview(target.prestorage_tcp, target.storage_tcp, TaskKind::Place);
   auto main = createPlaceTask(node_.shared_from_this(), settings, target.storage_tip,
                               CollisionMatrix(target.baseline));
   main.task->init();

@@ -1,5 +1,6 @@
 #pragma once
 #include "engineer_mtc/node/mtc_runtime.hpp"
+#include "engineer_mtc/shared/vision_target_buffer.hpp"
 
 namespace engineer_mtc
 {
@@ -16,35 +17,54 @@ struct TargetSettings
   double average_max_age;
 };
 
+enum class TargetSource
+{
+  Pick,
+  Exchange
+};
+
 /// 目标输入、时效检查、坐标转换和空闲场景预览
 class TargetProcessor
 {
 public:
   using Trigger = std_srvs::srv::Trigger;
-  using Status = engineer_msg::msg::PickStatus;
+  using Status = engineer_msg::msg::TaskStatus;
   using Execute = moveit_task_constructor_msgs::action::ExecuteTaskSolution;
   using GoalHandle = rclcpp_action::ClientGoalHandle<Execute>;
 
   TargetProcessor(rclcpp::Node &node, MtcRuntime &runtime, MtcFeedback &feedback,
-                  TaskExecutor &executor, const TargetSettings &settings)
-      : node_(node), runtime_(runtime), feedback_(feedback), executor_(executor),
-        settings_(settings)
+                  TaskExecutor &executor, const TargetSettings &pick,
+                  const TargetSettings &exchange)
+      : node_(node), runtime_(runtime), feedback_(feedback),
+        executor_(executor), pick_{pick, {}, {}}, exchange_{exchange, {}, {}}
   {
   }
 
-  void updateVision(geometry_msgs::msg::PoseArray::ConstSharedPtr message);
+  void updateVision(geometry_msgs::msg::PoseArray::ConstSharedPtr message,
+                    TargetSource source = TargetSource::Pick);
   void updateManual(geometry_msgs::msg::PoseStamped::ConstSharedPtr message);
   /// 视觉样本各自按采集时间转到基座后求均值；手动目标保持单帧。
   geometry_msgs::msg::PoseStamped selectTarget(bool manual);
+  geometry_msgs::msg::PoseStamped selectExchangeTarget();
+  void clearPickPreview();
   Eigen::Isometry3d targetInBase(const geometry_msgs::msg::PoseStamped &target);
   void checkFreshJoints();
   void previewTarget();
 
 private:
+  struct Input
+  {
+    TargetSettings settings;
+    VisionTargetBuffer history;
+    geometry_msgs::msg::PoseArray::ConstSharedPtr latest;
+  };
+  geometry_msgs::msg::PoseStamped select(Input &input, bool manual);
+  void clearPickPreviewLocked();
   rclcpp::Node &node_;
   MtcRuntime &runtime_;
   MtcFeedback &feedback_;
   TaskExecutor &executor_;
-  const TargetSettings settings_;
+  Input pick_, exchange_;
+  std::optional<TargetSource> preview_source_;
 };
 } // namespace engineer_mtc

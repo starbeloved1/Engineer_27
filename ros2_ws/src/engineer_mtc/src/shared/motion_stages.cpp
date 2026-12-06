@@ -145,8 +145,8 @@ MotionStages::MotionStages(const rclcpp::Node::SharedPtr &node, const MotionSett
   for (const auto &planner :
        std::vector<mtc::solvers::PlannerInterfacePtr>{pipeline, cartesian, joints})
   {
-    planner->setMaxVelocityScalingFactor(settings.velocity_scale);
-    planner->setMaxAccelerationScalingFactor(settings.acceleration_scale);
+    planner->setMaxVelocityScalingFactor(settings.robot.velocity_scale);
+    planner->setMaxAccelerationScalingFactor(settings.robot.acceleration_scale);
   }
   cartesian->setStepSize(settings.cartesian_step);
 }

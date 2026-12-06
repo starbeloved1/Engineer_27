@@ -37,7 +37,7 @@ def launch_setup(context):
             on_exit=[EmitEvent(event=Shutdown(reason='controller_manager 已退出'))])),
         Node(package='controller_manager', executable='spawner',
              arguments=['joint_state_broadcaster', '--controller-manager-timeout', '30'], output='screen'),
-        # 先加载成 inactive，监督节点只在新鲜 mode=2 时激活；退出该模式时停用以清除旧轨迹。
+        # 先加载成 inactive，监督节点在新鲜 mode=2/3 时激活；控制权代次变化时先停用以清除旧轨迹。
         Node(package='controller_manager', executable='spawner',
              arguments=['arm_controller', 'gripper_controller', '--inactive', '--controller-manager-timeout', '30'], output='screen'),
         Node(package='serial_driver', executable='hardware_supervisor',

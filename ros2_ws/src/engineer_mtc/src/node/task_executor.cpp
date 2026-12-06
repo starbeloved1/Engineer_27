@@ -60,8 +60,8 @@ void TaskExecutor::checkHardware()
       std::abs((node_.now() - rclcpp::Time(runtime_.hardware_->header.stamp)).seconds()) >
           runtime_.hardware_timeout_)
     throw std::runtime_error("硬件反馈失效或超时");
-  if (runtime_.hardware_->mode != 2 || !runtime_.hardware_->tx_enabled ||
-      (runtime_.hardware_->gripper_state & 6))
+  if (runtime_.hardware_->mode != runtime_.required_mode_.load() ||
+      !runtime_.hardware_->tx_enabled || (runtime_.hardware_->gripper_state & 6))
     throw std::runtime_error("当前未取得自动控制权，或夹爪存在故障／堵转");
 }
 
@@ -77,9 +77,22 @@ void TaskExecutor::updateHardware(engineer_msg::msg::HardwareStatus::ConstShared
   bool changed;
   {
     std::lock_guard<std::mutex> lock(runtime_.input_mutex_);
-    changed = runtime_.hardware_ && runtime_.hardware_->control_epoch != message->control_epoch;
+    changed = runtime_.hardware_ && (runtime_.hardware_->control_epoch != message->control_epoch ||
+                                     runtime_.hardware_->mode != message->mode);
     runtime_.hardware_ = message;
     runtime_.hardware_received_ = std::chrono::steady_clock::now();
+  }
+  uint8_t phase;
+  {
+    std::lock_guard<std::mutex> lock(runtime_.state_mutex_);
+    phase = runtime_.status_.phase;
+  }
+  if (changed && (phase == Status::PLANNING || phase == Status::READY ||
+                  phase == Status::EXECUTING || phase == Status::WAITING_NEXT))
+  {
+    Trigger::Response response;
+    cancel(response);
+    return;
   }
   // busy_ 也覆盖纯规划，plan_valid_ 仅表示有轨迹；两者均不要求发送使能。
   // 执行前仍由 checkStart 严格检查，执行及分步等待期间持续监测。
@@ -213,6 +226,7 @@ void TaskExecutor::startExecution(bool next, Trigger::Response &response)
         runtime_.status_.execution_mode = runtime_.execution_mode_;
       }
     }
+    runtime_.required_mode_ = runtime_.current_plan_->required_mode;
     checkStart(runtime_.current_plan_->stages.at(runtime_.current_plan_->next_stage).solution);
     if (!runtime_.execute_client_->wait_for_action_server(std::chrono::seconds(2)))
       throw std::runtime_error("ExecuteTaskSolution 未就绪，请检查 move_group capability");
@@ -220,7 +234,7 @@ void TaskExecutor::startExecution(bool next, Trigger::Response &response)
       runtime_.worker_.join();
     runtime_.worker_ = std::thread(&TaskExecutor::runExecution, this);
     response.success = true;
-    response.message = "执行请求已接受，请订阅 pick_status 查看结果";
+    response.message = "执行请求已接受，请订阅 task_status 查看结果";
   }
   catch (const std::exception &e)
   {
@@ -429,10 +443,15 @@ void TaskExecutor::cancel(Trigger::Response &response)
   if (!runtime_.busy_ || phase == Status::READY || phase == Status::WAITING_NEXT)
   {
     runtime_.plan_valid_ = false;
+    {
+      std::lock_guard<std::mutex> lock(runtime_.state_mutex_);
+      runtime_.owned_ = runtime_.status_.object_attached || runtime_.contact_state_needs_review_ ||
+                        runtime_.execution_unconfirmed_;
+    }
     feedback_.setStatus(Status::CANCELED, stage, "任务已取消；保留实际持物状态，不自动松爪或回位");
   }
   response.success = true;
-  response.message = "取消请求已接收；运动停止结果见 pick_status";
+  response.message = "取消请求已接收；运动停止结果见 task_status";
 }
 
 } // namespace engineer_mtc

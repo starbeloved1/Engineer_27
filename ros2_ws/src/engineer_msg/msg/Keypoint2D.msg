@@ -1,4 +1,4 @@
-# 原始图像像素坐标，confidence 范围 [0,1]。
+# 原始图像像素坐标，confidence 为置信度
 float64 x
 float64 y
 float64 confidence

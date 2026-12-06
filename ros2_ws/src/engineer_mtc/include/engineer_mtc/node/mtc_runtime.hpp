@@ -1,11 +1,10 @@
 #pragma once
 #include "engineer_mtc/shared/energy_scene.hpp"
 #include "engineer_mtc/shared/motion_settings.hpp"
-#include "engineer_mtc/shared/vision_target_buffer.hpp"
 #include "engineer_mtc/shared/execution_plan.hpp"
 #include <atomic>
 #include <chrono>
-#include <engineer_msg/msg/pick_status.hpp>
+#include <engineer_msg/msg/task_status.hpp>
 #include <geometry_msgs/msg/pose_array.hpp>
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <moveit/task_constructor/task.h>
@@ -29,28 +28,27 @@ enum class PlanRequest
 {
   Vision,
   Manual,
-  Place
+  Place,
+  Exchange
 };
 
 /// 内部共享数据与资源；锁的归属和使用范围沿用原节点
 struct MtcRuntime
 {
   using Trigger = std_srvs::srv::Trigger;
-  using Status = engineer_msg::msg::PickStatus;
+  using Status = engineer_msg::msg::TaskStatus;
   using Execute = moveit_task_constructor_msgs::action::ExecuteTaskSolution;
   using GoalHandle = rclcpp_action::ClientGoalHandle<Execute>;
 
   // 规划配置与输入缓存
   RobotSettings robot_;
   double max_joint_age_;
-  VisionTargetBuffer vision_history_;
   std::string execution_mode_;
   std::atomic<bool> busy_{false};
   std::atomic<bool> cancel_requested_{false};
   std::atomic<bool> owned_{false};
   std::mutex input_mutex_, state_mutex_, goal_mutex_, scene_mutex_, command_mutex_;
   Status status_;
-  geometry_msgs::msg::PoseArray::ConstSharedPtr vision_;
   geometry_msgs::msg::PoseStamped::ConstSharedPtr manual_;
   sensor_msgs::msg::JointState::ConstSharedPtr joints_;
   engineer_msg::msg::HardwareStatus::ConstSharedPtr hardware_;
@@ -61,6 +59,8 @@ struct MtcRuntime
   std::mutex planning_mutex_;
   moveit::task_constructor::Task *active_planning_task_ = nullptr;
   std::unique_ptr<ExecutionPlan> current_plan_;
+  // 异步硬件监测不访问可能被新规划替换的计划对象。
+  std::atomic<uint8_t> required_mode_{2};
   bool contact_state_needs_review_ = false;
   bool execution_unconfirmed_ = false;
   std::atomic<bool> plan_valid_{false};
@@ -75,12 +75,12 @@ struct MtcRuntime
   rclcpp::CallbackGroup::SharedPtr service_group_;
   rclcpp_action::Client<Execute>::SharedPtr execute_client_;
   GoalHandle::SharedPtr active_goal_;
-  rclcpp::Subscription<geometry_msgs::msg::PoseArray>::SharedPtr vision_sub_;
+  rclcpp::Subscription<geometry_msgs::msg::PoseArray>::SharedPtr vision_sub_, exchange_sub_;
   rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr manual_sub_;
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joints_sub_;
   rclcpp::Subscription<engineer_msg::msg::HardwareStatus>::SharedPtr hardware_sub_;
   rclcpp::Service<Trigger>::SharedPtr plan_service_, manual_service_, place_service_,
-      execute_service_, next_service_, cancel_service_, replay_service_;
+      exchange_service_, execute_service_, next_service_, cancel_service_, replay_service_;
   rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr object_pub_, grasp_pub_,
       pregrasp_pub_;
   rclcpp::Publisher<moveit_msgs::msg::DisplayTrajectory>::SharedPtr display_pub_;
