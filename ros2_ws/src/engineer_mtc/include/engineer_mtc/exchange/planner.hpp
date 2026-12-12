@@ -4,7 +4,7 @@
 
 namespace engineer_mtc
 {
-class TaskPlanner;
+class MtcSolver;
 }
 
 namespace engineer_mtc::exchange
@@ -16,8 +16,8 @@ class ExchangePlanner
 {
 public:
   ExchangePlanner(rclcpp::Node &node, MtcRuntime &runtime, MtcFeedback &feedback,
-                  TargetProcessor &target, TaskPlanner &common)
-      : node_(node), runtime_(runtime), feedback_(feedback), target_(target), common_(common)
+                  TargetProcessor &target, MtcSolver &solver)
+      : node_(node), runtime_(runtime), feedback_(feedback), target_(target), solver_(solver)
   {
   }
   ExecutionPlan plan();
@@ -27,6 +27,6 @@ private:
   MtcRuntime &runtime_;
   MtcFeedback &feedback_;
   TargetProcessor &target_;
-  TaskPlanner &common_;
+  MtcSolver &solver_;
 };
 } // namespace engineer_mtc::exchange

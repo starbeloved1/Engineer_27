@@ -5,7 +5,7 @@
 #include "engineer_mtc/node/mtc_runtime.hpp"
 #include "engineer_mtc/node/mtc_feedback.hpp"
 #include "engineer_mtc/node/target_processor.hpp"
-#include "engineer_mtc/node/task_planner.hpp"
+#include "engineer_mtc/shared/mtc_solver.hpp"
 #include "engineer_mtc/shared/motion_stages.hpp"
 #include <moveit/planning_scene/planning_scene.h>
 #include <moveit/task_constructor/storage.h>
@@ -21,15 +21,12 @@ Settings readSettings(rclcpp::Node &node, const RobotSettings &robot, const std:
   Settings settings;
   settings.motion = motion(node, "pick", robot);
   settings.object_to_tcp = xyzRpyTransform(
-      read(node, "pick.object_to_tcp_xyz",
-           std::vector<double>{-.000734251986318, -.001468988580768, .004329394048142}),
-      read(node, "pick.object_to_tcp_rpy",
-           std::vector<double>{.002550760731211, -.000000107428275, -.000003732645167}));
+      read(node, "pick.object_to_tcp_xyz", std::vector<double>{0., 0., 0.}),
+      read(node, "pick.object_to_tcp_rpy", std::vector<double>{0., 0., 0.}));
   settings.approach_axis = axis(node, "pick.approach_axis", {1, 0, 0});
   settings.pregrasp_distance = positive(node, "pick.pregrasp_distance", .07);
   settings.max_ik_solutions = count(node, "pick.max_ik_solutions", 20);
-  settings.extraction_axis =
-      axis(node, "pick.extraction_axis", {.000000116949, .002550757964758, -.999996746811604});
+  settings.extraction_axis = axis(node, "pick.extraction_axis", {0., 0., -1.});
   settings.extraction_distance = positive(node, "pick.extraction_distance", .10);
   settings.object_id = object_id;
   settings.touch_links = read(node, "pick.touch_links", std::vector<std::string>{"link_6"});
@@ -86,7 +83,7 @@ ExecutionPlan PickPlanner::plan(bool manual)
   main.task->init();
   constexpr size_t max_task_solutions = 20;
   feedback_.setStatus(Status::PLANNING, 0, "外部取矿：正在规划主任务");
-  if (!common_.solve(*main.task, max_task_solutions) || main.task->solutions().empty())
+  if (!solver_.solve(*main.task, max_task_solutions) || main.task->solutions().empty())
   {
     if (const auto *ik = main.task->findChild("stage_1: pregrasp/pregrasp IK"))
       for (const auto &candidate : ik->solutions())
@@ -115,10 +112,10 @@ ExecutionPlan PickPlanner::plan(bool manual)
     ++candidate_index;
     RCLCPP_INFO(node_.get_logger(), "候选 %zu/%zu：开始序列化和轨迹检查", candidate_index,
                 main.task->solutions().size());
-    if (runtime_.cancel_requested_)
+    if (runtime_.session.cancel_requested)
       throw std::runtime_error("规划已取消");
     moveit_task_constructor_msgs::msg::Solution candidate_message;
-    if (!common_.serializeExecutable(*candidate, candidate_message, rejected))
+    if (!solver_.serializeExecutable(*candidate, candidate_message, rejected))
       continue;
     // 为每个预抓取末态独立规划抓取和拉出，按两份轨迹的总代价选解
     feedback_.setStatus(Status::PLANNING, 0,
@@ -129,7 +126,7 @@ ExecutionPlan PickPlanner::plan(bool manual)
                                    candidate->end()->scene());
     tail.task->init();
     RCLCPP_INFO(node_.get_logger(), "候选 %zu：开始抓取和拔出规划", candidate_index);
-    if (!common_.solve(*tail.task, max_task_solutions) || tail.task->solutions().empty())
+    if (!solver_.solve(*tail.task, max_task_solutions) || tail.task->solutions().empty())
     {
       std::ostringstream reason;
       tail.task->explainFailure(reason);
@@ -142,7 +139,7 @@ ExecutionPlan PickPlanner::plan(bool manual)
     {
       moveit_task_constructor_msgs::msg::Solution tail_message;
       RCLCPP_INFO(node_.get_logger(), "候选 %zu：开始抓取和拔出轨迹检查", candidate_index);
-      if (!common_.serializeExecutable(*tail_candidate, tail_message, rejected))
+      if (!solver_.serializeExecutable(*tail_candidate, tail_message, rejected))
         continue;
       ++complete_pick_candidates;
       const double cost = candidate->cost() + tail_candidate->cost();
@@ -164,7 +161,7 @@ ExecutionPlan PickPlanner::plan(bool manual)
     RCLCPP_INFO(node_.get_logger(), "候选 %zu：清理完成", candidate_index);
   }
 
-  if (runtime_.cancel_requested_)
+  if (runtime_.session.cancel_requested)
     throw std::runtime_error("规划已取消");
   if (!selected)
     throw std::runtime_error("外部取矿候选解均不可执行：" + rejected);
@@ -173,10 +170,10 @@ ExecutionPlan PickPlanner::plan(bool manual)
   ExecutionPlan result;
   result.kind = TaskKind::Pick;
   result.preview.model_id = main.task->getRobotModel()->getName();
-  common_.appendExecutionStages(result, main, *selected);
-  common_.appendExecutionStages(result, selected_tail_task, *selected_tail);
-  common_.appendPreview(result, serialized);
-  common_.appendPreview(result, serialized_tail);
+  solver_.appendExecutionStages(result, main, *selected);
+  solver_.appendExecutionStages(result, selected_tail_task, *selected_tail);
+  solver_.appendPreview(result, serialized);
+  solver_.appendPreview(result, serialized_tail);
   result.policy = makeExecution(runtime_);
   result.tasks.push_back(std::move(main.task));
   result.tasks.push_back(std::move(selected_tail_task.task));

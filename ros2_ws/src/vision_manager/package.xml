@@ -1,0 +1,13 @@
+<package format="3">
+  <name>vision_manager</name>
+  <version>0.1.0</version>
+  <description>取矿与兑矿视觉进程管理及任务锁框协议</description>
+  <maintainer email="engineer27@example.com">Engineer 27 Team</maintainer>
+  <license>MIT</license>
+  <buildtool_depend>ament_python</buildtool_depend>
+  <exec_depend>engineer_msg</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>ros2launch</exec_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>

@@ -40,7 +40,10 @@ public:
   {
   }
 
-  void updateVision(geometry_msgs::msg::PoseArray::ConstSharedPtr message,
+  bool ready(uint8_t mode);
+  void prepare(uint8_t mode);
+  void release();
+  void updateVision(MtcRuntime::Frame::ConstSharedPtr message,
                     TargetSource source = TargetSource::Pick);
   void updateManual(geometry_msgs::msg::PoseStamped::ConstSharedPtr message);
   /// 视觉样本各自按采集时间转到基座后求均值；手动目标保持单帧。
@@ -57,6 +60,9 @@ private:
     TargetSettings settings;
     VisionTargetBuffer history;
     geometry_msgs::msg::PoseArray::ConstSharedPtr latest;
+    std::chrono::steady_clock::time_point received{};
+    uint64_t token = 0;
+    bool ready = false;
   };
   geometry_msgs::msg::PoseStamped select(Input &input, bool manual);
   void clearPickPreviewLocked();
@@ -65,6 +71,7 @@ private:
   MtcFeedback &feedback_;
   TaskExecutor &executor_;
   Input pick_, exchange_;
+  std::optional<geometry_msgs::msg::PoseStamped> snapshot_;
   std::optional<TargetSource> preview_source_;
 };
 } // namespace engineer_mtc

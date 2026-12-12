@@ -7,6 +7,9 @@ find_package(geometry_msgs REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/TaskStatus.msg"
+  "msg/VisionFrame.msg"
+  "msg/VisionStatus.msg"
+  "srv/TargetLock.srv"
   "msg/HardwareStatus.msg"
   "msg/Keypoint2D.msg"
   "msg/PoseDetection.msg"

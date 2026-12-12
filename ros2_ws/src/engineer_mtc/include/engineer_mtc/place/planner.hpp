@@ -9,7 +9,7 @@ namespace engineer_mtc
 struct MtcRuntime;
 class MtcFeedback;
 class TargetProcessor;
-class TaskPlanner;
+class MtcSolver;
 } // namespace engineer_mtc
 
 namespace engineer_mtc::place
@@ -27,8 +27,8 @@ class PlacePlanner
 {
 public:
   PlacePlanner(rclcpp::Node &node, MtcRuntime &runtime, MtcFeedback &feedback,
-               TargetProcessor &target, TaskPlanner &common)
-      : node_(node), runtime_(runtime), feedback_(feedback), target_(target), common_(common)
+               TargetProcessor &target, MtcSolver &solver)
+      : node_(node), runtime_(runtime), feedback_(feedback), target_(target), solver_(solver)
   {
   }
   /// 当前持矿状态是独立入口条件，不读取取矿历史。
@@ -40,6 +40,6 @@ private:
   MtcRuntime &runtime_;
   MtcFeedback &feedback_;
   TargetProcessor &target_;
-  TaskPlanner &common_;
+  MtcSolver &solver_;
 };
 } // namespace engineer_mtc::place

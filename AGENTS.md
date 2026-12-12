@@ -1,6 +1,6 @@
 # Engineer_27 协作约定
 
-最后更新：2026-12-06。
+最后更新：2026-12-12。
 
 ## 当前目标与功能状态
 
@@ -12,13 +12,13 @@
 | --- | --- | --- |
 | 视觉取单个矿 | 已完成 | 保留已有能力，修改共享模块时注意兼容 |
 | 放矿／存矿 | 已有代码，独立入口与结构已重构；实机仍未验证 | 本轮按用户授权解耦，不扩展动作或宣称实机可用 |
-| 视觉取多个矿 | TODO，后续一定会做 | 保留为明确待办，当前不主动扩展实现 |
+| 视觉取多个矿／六矿有序取放 | 暂缓，未实现 | 当前只做单目标自动化，暂不增加 multi_target |
 | 兑矿／能量单元装配 | 视觉定位已有离线验证；兑矿抓柱第一版已接入，装配动作未实现 | 当前先验证预抓取与前进夹紧，不能标记为实机抓柱或兑矿完成 |
 
 - “已有代码”“可用”“验证通过”必须区分。README、服务入口或预留模式不能证明功能可用。
 - 单矿视觉取矿已完成是用户确认的项目进展，不代表本次会话已重新进行实机验证，也不等于完整取兑系统完成。
 - 不将放矿作为兑矿开发的前置条件，不因已有放矿代码而主动修复或扩展。兑矿子任务可按需要明确“能量单元已夹持”等输入条件。
-- 多矿视觉取矿是确定的后续任务，但现有数组输出、`target_index` 或检测多个框不能视为已实现多矿连续取矿与稳定身份管理。
+- 当前已接入单目标自动化，六矿有序取放留待后续讨论。现有数组输出、`target_index` 或检测多个框不能视为已实现多矿连续取矿与稳定身份管理。
 
 ## 交流与持续维护
 
@@ -35,7 +35,7 @@
 
 - `README.md`：总启动、集中配置、RViz 任务控制和辅助工具。
 - `build.sh`、`run.sh`、`config/1.json`：构建入口、总启动入口和启动配置；包内 YAML 保存算法、规划与硬件参数。
-- `ros2_ws/src/vision_nodes/README.md`：现有单矿取矿视觉链路，D435 图像／点云 → YOLO 或手动 ROI → 点云过滤与 ICP → 矿位姿输出。
+- 现有单矿取矿视觉链路为 D435 图像／点云 → YOLO 或手动 ROI → 点云过滤与 ICP → 矿位姿输出；`ros2_ws/src/vision_nodes/README.md` 当前不存在，阅读以各子包源码和配置为准。
 - `ros2_ws/src/camera_driver/`：用户于 2026-12-02 要求独立出的共享相机／录像分组，与 `vision_nodes/`、`pose_solver/` 并列。内部保留 `camera_driver` 和 `video_recorder` 两个 ROS 包，分别位于同名子目录，分组本身不是包。两条视觉流程共用相机图像、内参、相机 TF 与录像，不复制相机驱动。
 - `ros2_ws/src/vision_nodes/`：取矿检测、模型点云、配准和公共视觉库的功能分组目录，相机／录像已移至并列的 `camera_driver/` 分组。各子包职责以源码和配置为准。
 - 相机共享配置现位于 `ros2_ws/src/camera_driver/camera_driver/config/camera.yaml`。迁移不改变包名、节点名、话题、图像参数和录像行为，`camera_config` 与 JSON 录像参数覆盖仍沿用现有入口。
@@ -43,15 +43,15 @@
 - 旁路验证：录像包构建通过；18 项隔离替身进程测试通过，覆盖录像退出码 0／7／SIGKILL、各模式核心故障、Ctrl+C 统一退出及仅录像运行；未启动真实相机、串口或机械臂。回归入口为 `tools/internal/tests/test_run_supervision.py`。
 - 2026-12-02 相机分组迁移验证：两个包构建通过，迁移的 13 个源码／配置文件哈希一致；两条视觉流程配置合并、安装资源与启动参数解析通过；合成 RGB 图像录制并回读 12 帧 MP4，验证新位置的录像目录解析、30 FPS 配置读取、尺寸及通道转换。未启动真实相机、串口或机械臂，不替代车测。
 - `ros2_ws/src/pose_solver/`：用户于 2026-12-02 确定的兑矿视觉功能分组，与 `vision_nodes/` 并列，本身不是包。`pose_detector` 保持 Python，做 YOLO 关键点检测；`pnp_solver` 按用户要求改为 C++，做关键点滤波、配对、PnP、质量输出和包内 TF。用户明确暂不独立划分 `pose_transform` 包。
-- `ros2_ws/src/engineer_msg/`：2026-12-03 按用户要求将原视觉接口包改为项目统一消息包，并迁入 MTC 的任务状态（现名 `TaskStatus`）和串口的 `HardwareStatus`。共 7 个消息：`TaskStatus`、`HardwareStatus`、`Keypoint2D`、`PoseDetection`、`PoseDetectionArray`、`CorePose`、`CorePoseArray`。其他包不再保存或生成自定义 `.msg`；新增自定义消息统一放在本包，避免接口包反向依赖算法或业务包。
+- `ros2_ws/src/engineer_msg/`：2026-12-03 按用户要求将原视觉接口包改为项目统一消息包，并迁入 MTC 的任务状态（现名 `TaskStatus`）和串口的 `HardwareStatus`。当时共 7 个消息，后续扩展见单目标自动化约定：`TaskStatus`、`HardwareStatus`、`Keypoint2D`、`PoseDetection`、`PoseDetectionArray`、`CorePose`、`CorePoseArray`。其他包不再保存或生成自定义 `.msg`；新增自定义消息统一放在本包，避免接口包反向依赖算法或业务包。
 - 消息集中迁移保持字段、常量与话题名，ROS 类型前缀统一为 `engineer_msg/msg/...`；Python import、C++ include／命名空间、包依赖及构建均使用新名称。外部订阅者需要同步更新类型并重编，不能混用迁移前后的生成产物。
 - 2026-12-03 消息迁移验证：受影响的 7 个包构建通过；7 种消息字段／常量核对、序列化与 Python → C++ → Python 收发通过；新类型的关键点 → C++ PnP → CorePoseArray／PoseArray 通路通过，包含三帧预热、原始时间戳和米制位姿。旧接口包及串口／MTC 的旧消息生成产物已移出活动工作区。未启动真实硬件或机械臂。
-- 当前全量构建发现独立问题：取矿 `yolo_detector` 的安装配置和默认参数仍引用 `model/best1.pt`，该文件当前不存在；本次消息迁移未修改模型选择。受影响包可用 `./build.sh --packages-up-to engineer_mtc sim_controller serial_driver pose_detector pnp_solver` 构建。
 - `ros2_ws/src/engineer_mtc/`：MTC 任务与服务；当前包内 README 已被外部删除，阅读以源码为准。`src/pick/` 是取矿，`src/place/` 是尚未完成实机验证的存矿代码，`src/exchange/` 是兑矿抓柱，`src/node/` 为公共业务入口和执行，`src/shared/` 为共享实现。
-- 2026-12-05 MTC 已完成节点职责拆分及 pick/place 任务解耦，仍保持一个 `/engineer_mtc` 业务节点。`MtcNode` 管公共配置、ROS 注册和生命周期；`TargetProcessor` 管目标；公共 `TaskPlanner` 管接入／取消／提交／重播；`TaskExecutor` 管通用 Action 执行；`MtcFeedback` 管发布。pick/place 各自保留 `planner.hpp/.cpp`、`task.hpp/.cpp`、`execution.hpp/.cpp` 三组文件：planner 负责入口检查、目标准备、规划和选解；task 组装 MTC Task，阶段 1～3 构建函数保留为 task.cpp 内的辅助函数；execution 负责场景确认及结束处理；正常碰撞许可由 task.cpp 的阶段节点管理。
+- 2026-12-12 MTC 保留一个 `/engineer_mtc` 业务节点。`MtcNode` 管配置、ROS 注册与组件装配，`TaskManager` 统一受理指令、监测模式与硬件、提交计划、推进阶段、取消、重播和终态解锁。当前计划、执行资格、工作线程和取消原因由调度器私有持有。`TaskSession` 只共享当前任务的模式、代次、锁框 token、忙碌与取消信号及活动求解登记。持物、接触复核与停止未确认状态跨任务保留在 `MtcRuntime`。
+- `TargetProcessor` 负责目标准备和预览，`TaskPlanner` 按业务分发并返回 `ExecutionPlan`，`TaskExecutor` 检查执行条件、执行单个阶段、停止 Action 和异常恢复，`MtcFeedback` 负责状态与可视化发布。pick、place、exchange 各自的 planner 负责业务检查和选解，task 组装 MTC 阶段并管理正常碰撞许可，execution 定义阶段确认与结束策略。
 - 用户确认 place 独立于 pick 历史：移除 `extracted_` 前置条件，入口读取指定矿到配置末端的有效场景附着变换，并保留新鲜关节、槽位、任务互斥和停止未确认等检查。外部建立的正确附着物也可用于该入口；不自动创建或推断附着物。此调整不等于存矿已通过实机验证。
 - 阶段合并与规划拆分仅调整文件组织，阶段函数体、规划选解和碰撞规则保持原样，不新增碰撞模块。工作区的 MTC tests 目录和模块 README 内容已被外部删除／清空，本次保持这些状态，并清理失效的 CMake 测试注册与测试依赖；前述 24 项测试为上轮历史验证，不视为本次重新运行。上次合并后 12 个函数体经忽略空白和注释的源码对照一致、构建通过；随后按用户要求将 planner 单独拆回，阶段函数仍位于 task.cpp，不调整碰撞规则；本次拆分后 12 个函数体和规划类声明对照一致，execution 与共享碰撞文件未改，engineer_mtc 构建通过。未进行实机验证。
-- 按用户要求移除 `PlanningContext` 依赖中转。pick/place 的 planner 明确持有节点、共享状态、反馈、目标处理器和公共 TaskPlanner 的引用；公共求解、活动规划登记／取消、候选序列化、阶段解整理及预览拼接集中在 TaskPlanner。轨迹限位校验归 TaskExecutor 的公共静态方法，规划与执行共用。删除 planning_context.hpp/.cpp 和 execution_plan.cpp，保留 execution_plan.hpp 中全部计划数据结构及字段。此次仅调整公共功能归属，当时碰撞矩阵清理／保留及放行／恢复行为未变，后续统一见下条。构建通过；19 个函数体经依赖与调用路由归一化后与迁移前一致，ExecutionPlan 全部数据类型与字段保持原样。独立 ROS 进程接口检查通过，覆盖 7 个服务、新任务类型消息、place 实时附着检查和取消时任务身份保留；未进行实机验证。
+- 保持移除 `PlanningContext` 的约定。三种业务直接使用 `shared/mtc_solver` 中的 `MtcSolver` 完成公共求解、候选序列化、阶段解整理和预览拼接，无需反向依赖 `TaskPlanner`。规划和执行共用 `shared/trajectory_limits.hpp` 的轨迹范围校验，计划结构见 `shared/execution_plan.hpp`。
 - 2026-12-05 按用户要求统一正常碰撞规则到阶段内：pick/place 的 task.cpp 每个业务阶段自行放行、运动、恢复，存矿阶段保留槽内矿与车体的必要接触许可。任务 execution 不再写碰撞矩阵；公共 TaskPlanner 不再剥离阶段解的 ACM，删除 keep_solution_acm 分支，正常执行直接应用所选解的场景更新。共享 collisionUpdate 只提供支持双向传播的许可节点，不引入端点碰撞检查，运动仍由原求解器检查；具体接触对仍由任务定义。公共 TaskExecutor 执行前读取实际 ACM，仅在失败／取消且停止已确认后回滚，停止未确认或恢复失败则阻止后续任务。原运动调用、参数、许可范围、规划选解和模式门控不变。
 - 本轮碰撞统一验证：engineer_mtc 构建通过；临时目录中的 12 项 C++ 离线检查通过，覆盖阶段解保留许可、空／机器人默认项矩阵恢复、Connect 双向传播与跨阶段监控、真实任务工厂阶段边界、自动／分步、失败／取消回滚、停止未确认和恢复失败。独立 ROS 进程的 7 个服务与 place 附着入口检查通过；运动原语调用与参数经源码对照一致。临时检查未恢复被外部删除的 tests；未进行真实控制器、完整机器人规划执行或实机验证。
 - 2026-12-05 参数归属整理阶段（当时未实现 exchange）：`engineer_mtc.yaml` 使用 `robot`（规划组／参考系／TCP 标定）、`scene`（矿 ID／URDF）、`execution`（模式／反馈时效）、`pick`、`place` 命名空间。公共配置由节点读取；pick/place 的 planner.cpp 各自声明、校验并读取本业务动作参数，每次规划得到独立 Settings 值，再传给 task.cpp。启动时也调用同一读取函数校验配置；输入订阅／连续取样参数由 pick planner 读取后传入 TargetProcessor，随节点启动固定。机器人与场景资源同样随启动固定，已有计划不随参数修改而改变。
@@ -64,17 +64,37 @@
 - 上一轮任务解耦验证（历史）：消息、MTC、串口依赖和 RViz 面板构建通过；新增 24 项 C++ 离线回归通过（阶段对象匹配与差分场景、外部附着矿的存矿入口、自动／分步、取消、控制权变化、Action 拒绝／失败、超时未确认、确认重试及碰撞恢复失败）。独立 ROS 进程验证全部 7 个服务、新任务类型消息的 C++→Python 收发、实时 place 附着拒绝和取消时任务身份保留。六个运动阶段经编号／命名空间归一化后与迁移前一致，共享算法、配置和 launch 未改；尚未验证真实控制器或完整运动规划执行，未运行实机。
 - 2026-12-06 兑矿抓柱首版：新增 exchange/planner、task、execution 三组文件，主要参考 pick，复用共享几何与运动原语。一个业务任务／任务 ID 保存两个 MTC Task，各含一个业务阶段：1 开爪并到预抓取位；2 前进闭爪。对预抓取候选逐个规划第二 Task，选完整解后才提交，支持 auto／step／next／cancel／replay。首版不新增柱体碰撞模型、不创建／附着矿，不复制 pick 的广泛碰撞放行；已有世界与自碰撞检查保留，额外夹爪到位确认继续停用。成功只表示动作完成，不证明可靠夹持或完成装配。
 - exchange.* 参数由 exchange planner 声明／校验，每次规划读取动作参数快照；默认输入 /pose_solver/object_poses，独立缓存连续 5 帧，每帧按采集时刻转到 base 后平均。object_to_tcp_xyz 默认 [0,0,0.10]，在目标自身 +Z 偏移 10 cm，rpy 为零；TCP +X 接近，pregrasp_distance=0.12 m。规划预算与 IK 等业务配置独立于 pick/place，速度／加速度缩放共用下文的 robot 参数。TargetProcessor 内部保存两份输入，mode 3 空闲时只预览兑矿目标；进入兑矿规划时同步移除自身未附着取矿预览，不删除附着矿／存车矿。
-- 新增 /engineer_mtc/plan_exchange（Trigger）及 RViz 兑矿抓柱按钮；任务状态新增 TASK_EXCHANGE=3，保留其余常量与字段，状态话题命名以下文统一接口为准；消息与消费者需同步重编／重启。计划携带 required_mode，公共执行器校验对应控制权；模式或 control_epoch 变化时取消 PLANNING／READY／EXECUTING／WAITING_NEXT 的旧任务。串口硬件、模拟反馈和控制器监督允许 mode 2/3，继续沿用代次变化时停用／重启控制器的清轨机制；模式到达不触发自动规划或执行。
-- 新增 config/exchange.json，仅启动 MTC 控制链路，默认模拟硬件、mode 3、step；可与原 config/pose.json 在不同终端组合，不重复启动相机。比赛默认启动组合未自动加入 pose 视觉；不依据模拟配置推断真实设备状态。README 和串口模式说明已更新。
+- 历史版本曾提供独立兑矿规划入口，2026-12-12 已合并到统一 plan 和 start；任务状态新增 TASK_EXCHANGE=3，保留其余常量与字段，状态话题命名以下文统一接口为准；消息与消费者需同步重编／重启。计划携带 required_mode，公共执行器校验对应控制权；模式或 control_epoch 变化时取消 PLANNING／READY／EXECUTING／WAITING_NEXT 的旧任务。串口硬件、模拟反馈和控制器监督允许 mode 2/3，继续沿用代次变化时停用／重启控制器的清轨机制；模式到达不触发自动规划或执行。
+- 调试兑矿控制使用 ./run.sh --config config/exchange.json mode:=mtc，显式覆盖文件中的 vision，模拟硬件、mode 3、step；可与 config/pose.json 在不同终端组合，不重复启动相机。比赛视觉切换见单目标自动化约定；不依据模拟配置推断真实设备状态。README 和串口模式说明已更新。
 - 兑矿抓柱验证（2026-12-06）：5 个相关包构建通过，21 项临时 C++ 离线检查及 1 项 Qt 离屏面板检查通过。使用合成六自由度机器人模型与真实 OMPL／KDL 求解器，验证 exchange 两 Task 规划、模拟 Action 执行和第二 Task 失败不提交；同一模型下 pick/place 完整规划及 6 个阶段模拟执行回归通过，原 pick/place 的 task.cpp／execution.cpp 字节一致。覆盖局部偏移、独立缓存、逐帧采集时刻 TF、非法／过期输入、自动／分步、模式不匹配、切换／取消／停止未确认、模拟硬件 mode 3 发送与切换清轨。独立 ROS 进程验证 8 个服务、新任务类型、模式监督；离屏 RViz 面板验证按钮调用与任务显示；JSON 模拟配置／独立参数覆盖检查通过。测试保存在临时目录，未恢复旧包内 tests／README；未连接真实设备，未证明实物几何、真实机械臂规划、夹持或装配成功。
 - 2026-12-06 按用户要求统一任务状态命名：消息使用 engineer_msg/msg/TaskStatus，发布 /engineer_mtc/task_status；阶段简报改为 /engineer_mtc/task_stage（UInt8）。字段及常量值保持原样，覆盖 pick/place/exchange，MTC 与 RViz 同步使用新类型／话题；旧消息及旧话题不保留兼容发布。执行／取消服务的提示与文档已同步，外部消费者需同步重编／重启。object_attached 仍只表示矿的场景附着，不表示抓住固定兑换柱。
 - TaskStatus 命名迁移验证：5 个相关包构建通过，原消息定义逐字节一致、三种任务类型的序列化回读通过；独立 ROS 进程确认 TaskStatus／task_stage 实际发布、旧状态话题不再出现、8 个服务和取消时任务身份正常。Qt 离屏验证 RViz 从新话题接收并显示任务类型、兑矿按钮可调用服务。旧消息生成产物已移出活动 build/install，确认 Python 与安装接口不再残留旧消息；未运行实机。
 - 2026-12-06 按用户要求将速度／加速度缩放集中到 robot.velocity_scaling、robot.acceleration_scaling：由节点启动时读取并校验 (0,1]，放入 RobotSettings，三个业务 planner 传递公共机器人配置，OMPL／笛卡尔／关节插值规划器共用。删除 pick/place/exchange 各自的同名参数与 MotionSettings 重复字段；主 YAML 默认 0.2／0.7，pick_demo 的 robot 覆盖为 0.5／0.5，对三种任务统一生效。修改配置后重启并重新规划；已生成轨迹不被运行时改写，不修改 MoveIt 关节物理限位。
 - 公共缩放验证：engineer_mtc 构建通过；临时 C++ 检查验证三个业务配置传到九个求解器的缩放值一致、配置快照保持独立且不再声明任务内缩放参数。独立 ROS 节点验证主 YAML／演示覆盖值及非法范围拒绝；规划场景服务使用替身，未连接真实设备或执行机械臂运动。
+- 2026-12-06 用户确认将 pick.object_to_tcp_xyz／rpy 全部设为零，主 YAML 与 pick planner 默认值同步：抓取视觉输出物体原点，TCP 与物体坐标系同向；approach_axis 仍为 TCP +X，因此沿物体 +X 接近。移除这两项历史模型换算补偿，不改变 robot.tip_to_tcp 机械标定或 exchange 的 +Z 10 cm 抓取偏移；engineer_mtc 构建、YAML 参数核对及差异检查通过，本次抓取目标调整尚未进行实机验证。
+- 2026-12-06 用户明确取矿物体坐标统一为 URDF energy_link，PLY 仅保留在 ICP 内部配准／后处理及发布前的 PLY→URDF 换算。energy_link 原点为腰部碰撞盒中心，+Z 朝小头；视觉两个位姿话题（含约束前的 raw_object_poses）及 object_* TF 均为该物体定义，header.frame_id 另行指定表达参考系。MTC 视觉／手动目标、场景、附着和存矿沿用 energy_link；pick.extraction_axis 主 YAML 与代码默认值统一为 [0,0,-1]，取消历史 PLY 轴换算的小角度补偿。TCP 局部接近轴、机械工具标定及基座系存矿入槽方向各保持原定义，不将所有参考系混为物体系；兑矿继续采用科技核心／兑换柱的独立目标定义。
+- URDF 约定整理验证：engineer_mtc 构建、两份 YAML 解析及参数核对、差异检查通过；检查确认 MTC 不再残留 PLY 方向补偿，视觉已有发布前换算保持原样。未连接真实设备或进行本次抓取／拔矿的实机验证。
 - `ros2_ws/src/serial_driver/`：硬件、串口协议及模拟硬件；mode 2、3 均可启用自动控制发送；mode 2 对应取矿／存矿，mode 3 对应兑矿抓柱。串口帧格式不变；上位机接入不证明 MCU 或实机已验证。
 - `ros2_ws/src/moveit_config/`、`ros2_ws/src/sim_controller/`：MoveIt 配置、模拟和 RViz 控制相关实现。
 - `assets/engineer/arm.urdf` 与 `assets/engineer/meshes/`：当前机器人模型；`assets/energy/`：矿模型；`assets/source/`：原始资料归档，不随意覆盖或重生成。
 - 旧工作区说明中提到的 `act_interfaces/action/PlanMotion.action`、旧 `assets/arm.urdf` 和早期实验／文档路径不代表当前仓库仍存在；使用前先查找，不以旧说明替代当前接口。
+
+## 单目标自动化（2026-12-12）
+
+- 用户确定 mode 2 取单矿到拔离并保持夹持，mode 3 兑矿到前进夹紧。自动任务不存矿，存矿仅保留手动测试。默认 execution.automatic=false，统一 plan 依据新鲜串口 mode 分流，再 execute，execution.mode 仅手动模式生效。automatic=true 仅 start 一次触发连续规划执行，返回任务 ID，通过 task_status 看终态。双方允许 cancel、replay。原 plan_exchange 入口已移除。切换 mode 或控制代次会取消旧任务，不自动启动运动。
+- TargetProcessor 配合 vision_manager 在视觉 plan/start 后锁定目标，重新采集带本次 token 的位姿，默认 5 帧。等待目标、滤波预热和采样共用 3 秒，超时、失败、取消均不重试，终态解锁。READY、WAITING_NEXT 期间继续锁定。plan_manual 和 plan_place 仅限手动 mode 2 且不锁框。新增 VisionFrame、VisionStatus、TargetLock 服务，更新 TaskStatus 和 PoseDetectionArray，外部消费者需同步构建。旧 PoseArray 继续发布，MTC 输入改为 pose_topic 后附 /session。
+- 比赛 debug=false 常驻共享相机、录像、Bridge、MTC 与控制链路。vision_manager 的监督器只启动当前 mode 的业务视觉进程，等旧组退出后再加载新组，未就绪立即拒绝视觉指令，需重新发起。调试 vision 和 pose 可独立运行。取矿默认改用仓库已有的 model/best.pt，两个检测包通过包内相对链接安装仓库模型，避免 symlink-install 在父目录创建额外资源。
+- 单目标自动化初版验证范围：14 包全量构建、21 项隔离检查通过。项目 MoveIt 模型、模拟串口和合成视觉会话下，两种业务均完成手动分步与自动连续规划执行，验证入口互斥、旧帧隔离、3 秒超时、取消、模式切换与规划无解退出。使用替身推理和合成图像、点云、内参验证实际 ROS 视觉进程 1→2→3→2→1 切换。未验证真实模型推理速度、实拍精度、Jetson 资源、实机运动或可靠夹持。具体命令见 README。
+- 2026-12-12 调度重构保留现有服务、消息、参数与动作语义。engineer_mtc 构建和 tools/internal/tests 的 21 项检查通过。另用临时 ROS 脚本、模拟串口、合成视觉帧和项目 MoveIt 模型验证 mode 2／3 手动分步与自动连续执行、采样超时、模式切换、取消解锁与重播，mode 3 另测手动连续和规划无解后重新发起。未验证实机、实际视觉推理或存矿运动。
+
+## 六矿有序取放准备
+
+- 2026-12-08 已阅读当前取矿视觉、MTC pick/place、共享场景、执行／取消和任务状态接口。用户尚未确定六矿编号、取放顺序、存矿槽数量与几何、底盘是否移动、自动串联方式和中断恢复策略；不得将阅读时提出的方案当作用户已确认的决定。
+- 场地阅读依据为 `../docs/` 中 2027 超级对抗赛规则 V1.0.0（20261015），印刷页 45～46、图 4-21／4-22：六个磁吸能量单元，沿旋转对称轴取出，实际安装允许绕对称轴存在角度偏差。图示尺寸的几何基准需结合模型核对，不能将外缘直径直接作为 `energy_link` 原点的布局直径；该资料阅读不代表已核对后续规则版本或实物。
+- 视觉当前发布有效候选压缩后的 `PoseArray`，不携带稳定矿位 ID；`object_<detection_idx>` TF 和 ICP 上次初值缓存也按检测下标组织。YOLO 现在由任务指令触发锁框，锁框不等于跨帧身份跟踪。MTC 仍按固定 `pick.target_index` 缓存均值，目标数量变化会重置窗口，不能直接承担六矿身份管理。
+- 旧六矿先验位于 `vision_core/src/pose_constraints.cpp`：在当前输出参考系 XY 平面拟合，用可见候选均值估计中心与高度，然后吸附并修正朝向。它没有独立资源站布局坐标系、持久矿位状态或取放顺序；不应默认其在部分矿被取走、遮挡或视角变化后仍给出正确布局。
+- `EnergyScene` 当前管理一个固定活动矿 ID；place 只有一组存放位姿，存车 ID 为活动 ID 加 `_stored`，占用后拒绝继续向该位置存放。当前未建立六矿同时在场的完整场景或多槽库存。pick 三阶段现有广泛碰撞放行也会涉及世界中其他矿，不能因加入邻矿模型就宣称已实现矿间避碰。
+- 公共执行器已有单任务 auto／step、next、cancel、控制模式／代次变化取消与停止未确认阻止后续任务；尚无跨矿批次状态或 pick→place 自动串联。场景附着／存放确认与实物可靠夹持／存放是不同证据，夹爪到位检查仍停用。保留已完成的单矿能力，后续实现范围待讨论。
 
 ## 兑矿开发约定
 
@@ -103,6 +123,34 @@
 
 ## 修改范围与验证
 
+- 2026-12-11 用户提供 urdf_urdf (6)，要求继续按同样规则处理。旧活动模型及上轮清单归档 old/urdf_20261211_before_import_2042，本次原件备份 old/urdf_20261211_import_2042_original，活动入口仍为 urdf/urdf_urdf/urdf.urdf。前方装配体2-3 按新 CAD 原始位姿／杆长整组保留，车尾装配体2-2 整组 14 个部件删除，本次原件已无装甲板干涉体；保留一个 UWB 模块和一个 uwb-2 禁入体。六关节接口和零矿处理沿用现有代码，显示／碰撞只按原 CAD 适配，不追加旋转或加长，继续默认 5 mm 覆盖、禁入体不参与限位、UWB 本体不参与 UWB 相交检查。不改限位 JSON／TCP，未构建、启动、运行几何计算、验证或测试。最新清单仍为 src/results/model_update_latest_20261211.json，旧模型计算缓存因输入签名变化失效。
+- 2026-12-11 用户提供下一版 urdf_urdf (3) (1)，要求沿用上一轮处理。已将旧活动模型及上一轮清单归档 old/urdf_20261211_before_import_2029，原导出备份 old/urdf_20261211_import_2029_original，新活动模型仍为 urdf/urdf_urdf/urdf.urdf。保留前方装配体2-3 原始网格／位姿，删除车尾装配体2-2 整组 14 个部件；本次原件已无装甲板干涉体。清理后一个定位模块和一个 CAD uwb-2 禁入体，六关节名称／接口保持，仍无能量单元，沿用现有零矿面板、禁入体显示／求交、限位排除及 5 mm 覆盖默认值；不恢复旋转／加长代码或旧几何。不改限位和 TCP，不运行构建、启动、计算、验证或测试。最新清单 src/results/model_update_latest_20261211.json，活动 URDF SHA256=e8533953a1a83ed604934939167355611ff9052aef76662ba2eb121a2b2ec190；此前模型结果不适用于此版。
+- 2026-12-11 用户再次提供最新导出 urdf_urdf (2) (2)，要求旧模型归档、仅保留一组前方 UWB／禁入体，删除多余组及装甲板禁入体，取消之前的旋转／加长实现。已将旧活动模型（含上轮加长杆）归档 old/urdf_20261211_before_latest_import，新导出原件备份 old/urdf_20261211_latest_import_original，新的活动目录仍为 urdf/urdf_urdf/urdf.urdf。按用户已确认的前后方向保留装配体2-3 原始 CAD 位姿／原杆网格，删除装配体2-2 整组 14 个部件及装甲板干涉范围 1 个部件；当前源中只有一个定位模块和一个 uwb-2 禁入体。未追加旋转、拉伸或升高变换。原 optimize_uwb_mast.py、render_uwb_mast.py、旧对比结果／图片／相关日志已移出 src，归档到 old/uwb_mast_retired_20261211，不再作为活动功能或现模型结论。覆盖计算默认体素改为 5 mm，保留此前用户细化偏好，策略签名升级；原缓存须重算但本轮不运行计算。继续用源 CAD 禁入体显示／相交、排除 UWB 本体和限位几何，零矿显示和按钮禁用行为保留；限位 JSON、TCP 和关节定义未改。清单 src/results/model_update_latest_20261211.json，现 URDF SHA256=b23c625aa7a87fed50cd69cce7c8d13d5aae2acfbd809d6eb62092cad3edf914。本轮仅导入／清理和代码文档适配，未构建、启动、运行几何计算、验证或测试；旧 46 mm／946 mm 方案及其零相交结论均不适用于现模型。
+- 同日已对上述 −90°／+46 mm 应用后的模型重新计算 5 mm、8456 姿态完整覆盖体，并运行现有 CAD 禁入体相交脚本，当前模型相交体素为 0；结果写入 comparison.json 的 applied_model_intersection。用户要求修改后可视化，新增 render_uwb_mast.py，产出 src/results/uwb_mast_20261211/modified_visualization.png，采用当前真实 CAD 网格单件凸包和当前覆盖体表层点，包含立体／侧向视图及长度标注，不是 RViz 截图；未启动硬件或实机验证。
+- 2026-12-11 用户授权固定当前 UWB 直杆位姿，比较上部横杆绕直杆 ±90° 后所需的加长量，要求上方 5 mm 余量，并进一步指定体素细化。已实际重算 5 mm 完整机械臂覆盖体（8456 个采样姿态），新增 optimize_uwb_mast.py，对 CAD 禁入体凸包与每个占用体素的升高碰撞区间进行解析求并集，加入上下 5 mm 竖直间隔，长度向上取整至 1 mm。+90° 需加长 69 mm，−90° 需加长 46 mm；已应用较短的 −90°，约 900 mm 直杆延长至 946 mm，所选保守退出间隔下界为 5.519 mm，最终及上下 5 mm 均无碰撞体素。直杆原 origin／rpy、底端和轴线不变，新增伸长 STL；上部横杆、转接夹具、模块和禁入体一起转动／升高，杆下方固定夹具不动。+／−以向上轴右手规则定义，从上向下看 −90° 为顺时针。原模型归档 old/urdf_before_uwb_mast_20261211，两种候选及报告在 src/results/uwb_mast_20261211，应用后 URDF SHA256 为 72919dcb77800386cbfc08762fa5db9f2e04a48b4880f784688942aa63fe0b21。仅针对采样覆盖体进行本次授权几何计算，不是连续全域或实机证明；不检查新杆实体与其他结构的接触，不改限位或惯性，未构建、启动 RViz 或运行额外测试。
+- 2026-12-11 用户明确指出此前 UWB 前后判断删反，并要求连杆整组一起删除。以用户纠正为准：前方为装配体2-3、车尾为装配体2-2，不能再用此前关节轴推导的前向替代此确认。已从 old/urdf_20261211_import_original 恢复前方组误删的定位模块及 uwb-2 禁入体，保留该组其余部件；删除车尾装配体2-2 整组 14 个组件的 visual/collision，包含立杆、支架、夹具、本体和禁入体。装甲板禁入体删除状态保留，关节／惯性／限位未改。当前活动 URDF SHA256 更新为 1374fcb6401932026468f30e43a0cc5a082dc91dfabe5d7377e584682b58675b；修改清单记录恢复及删除来源。此条纠正下文早先错误的前后识别和“保留支架”描述，未运行构建、验证或测试。
+- 2026-12-11 用户提供新 CAD（导入目录 urdf_urdf (2) (1)），授权删除车尾 UWB／禁入区及装甲板干涉体、归档旧模型并适配。已将此前活动模型移到 Heavy old/urdf_20261211_before_update，将新导出原件另存 old/urdf_20261211_import_original，整理后的活动模型仍为 urdf/urdf_urdf/urdf.urdf。按关节推导车身前向，装配体2-3 为车尾：仅删除其定位模块和 uwb-2 禁入体，另删除装甲板干涉范围-1 的 visual/collision；保留支架／碳管及真实装甲板，未重算惯性。另一个装配体2-2/uwb-2 保留源外观及 collision，分类为 uwb_keepout，与本体 uwb 分开；禁入体保留显示／碰撞但不计入包络／限位／工作空间，紫色开关独立接管显示以避免重影，粉红相交只取此 CAD 禁入体对 link_1～link_6 完整覆盖体，不检查 UWB 本体。常规车身接触工具同样移除 UWB 硬件 collision，仅保留禁入体，策略签名升级以作废旧缓存。清单在 Heavy src/results/model_update_20261211.json，活动源码 SHA256 为 1a30b13e0d39421ccabb4d0525072024e1c5cdfb9d0b42f4d9b791901e8a829f。
+- 新导出无能量单元；用户明确只显示零个并禁用相应按钮，不新增自动回退启动逻辑。已撤掉临时的无矿切换 ManualPreview 分支，现有 GraspModel 接受空目标，GraspPreview 报 target_index=0、target_count=0，面板保留并显示 0 / 0、无能量单元，目标操作按钮禁用，关节手动编辑和干涉显示沿用现有节点。没有从旧模型补矿，现用 JSON 限位、TCP 配置、Engineer 业务未改。用户再次明确不跑验证和测试，本轮未构建、启动、运行限位／相交计算或测试；不能把旧模型限位证明用于本次新 CAD。
+- 2026-12-11 用户随后澄清 UWB 干涉体是模块上方的大型遮挡禁入区；本轮曾开始将 UWB 本体显示／求交替换为上方区域，随后用户明确要求“回退刚刚的修改”。已仅回退该轮替换及新增 uwb_keepout.json，恢复此前 CAD 本体的两个开关／相交框架；上方禁入区实现目前未保留，不应当作需求已满足。未运行构建、相交计算或测试。
+- 2026-12-11 用户要求 UWB 碰撞范围自动可视化并可开关，另加 UWB 与机械臂全部姿态覆盖体的相交可视化。已补丁新增两个可切换按钮：默认开启紫色 UWB 碰撞网格、默认关闭粉红色相交区。源 UWB 通过与干涉扫描相同 CAD 标识解析，原车体 visual 保留；开启相交后异步计算 UWB 各网格凸包与完整蓝色占用体的体素相交，不采用表层求交，显示相交表层并反馈空结果／失败。机械臂覆盖策略升级 v2，额外保存压缩完整 volume NPZ，并用生成 ID 与表层 JSON 关联，旧蓝色缓存需重算；相交签名含模型／限位／覆盖 JSON，输入改变后隐藏旧结果，开启时自动重算、失败不无限重试。新入口 uwb_preview.py、calculate_uwb_intersection.py、uwb_geometry.py，话题 /heavy_uwb/geometry、/show 及 /intersection/{show,calculate,status,markers}，按钮状态可保存。采样／凸包／体素近似仍非连续全域或实际轨迹碰撞证明；未改变限位、运动许可或源 URDF，按此前约定未构建、启动、运行计算、验证或测试。
+- 2026-12-11 用户重新授权按当前 Heavy 模型／限位计算，指定左右不加余量、上方留 10 mm；沿用原左右包络和 1.25 m 高度约束，即有效高度上限 1.24 m，不扩展到碰撞检测。新增 search_margin_limits.py，独立收缩各平面并复用全周腕部球包络及连续 Taylor 区间证明。已实际运行并完成本次计算，当前 j0=[-38,36]、j1=[-135,5]、j2=[-5,113]、j3/j4/j5=[-180,180] 整组通过，无需缩小；原边界的保守余量下界：左 1.402 mm、右 16.183 mm、上 10.567 mm（不是实际最小距离的精确值）。报告和同值候选位于 Heavy src/results/limits_top10_20261211.json 及 _proposed.json；未覆盖 joint_limits.json 或 URDF。搜索限制在现用区间内，未计算向外扩大的极限，不含地面、车身／UWB／自碰撞或实机验证，未运行构建和额外测试。
+- 2026-12-10 用户要求 Heavy 干涉分组增加所有机械臂姿态碰撞区域的蓝色可视化。按整条机械臂碰撞体的采样占用并集实现，新增“绘制机械臂全部位姿覆盖区”及独立显示开关／进度；新增 calculate_arm_sweep.py、arm_sweep_preview.py 和 /heavy_arm_sweep/{calculate,status,markers,show}。默认 8192 个 Halton 姿态加角点、中心／有效零位及每轴 33 点，按源 URDF FK 累积 link_1～link_6 各碰撞网格独立凸包的 20 mm 体素占用，保守扩张旋转体素边界，绘制蓝色半透明表层。包括与车身／UWB 干涉的姿态，固定车身／UWB 不计入蓝色体；区别于橙红接触区和 TCP 工作空间。凸包／体素近似偏大、有限姿态采样可能漏区，不能宣称连续全域精确覆盖。异步计算不在启动时自动运行，模型／限位／策略签名缓存失效处理和退出关闭计算进程组复用原干涉预览；三个计算按钮在面板互斥。未改源 URDF、限位、原 UWB 接触检测和运动许可；按此前约定未运行构建、计算、验证或测试。
+- 2026-12-10 用户要求 Heavy 速度加快一倍。已在 `grasp_ik_preview.py` 统一设置 `MOTION_SPEED_MULTIPLIER=2.0`，OMPL／直线接近／拔出采样时间统一除以 2，再拼接并驱动 RViz；路径、终点、绑定和复位语义保持不变，界面及报告时间同步缩短，状态和报告记录倍率。只调整 Heavy 的模拟运动时间，不改 Engineer 速度配置、规划预算、URDF 或现有限位。按此前约定仅补丁，未构建、启动、验证或测试。
+- 2026-12-10 用户要求 Heavy 干涉范围包含 UWB。`envelope_model.build` 新增默认关闭的 `include_uwb_collisions` 关键字参数，独立 `calculate_interference.py` 显式开启，保留源 CAD 中 UWB 碰撞网格参与原 base_link 对 link_2～link_6 扫描；UWB 仍不计入包络几何，其他调用的默认处理、现用限位与运动碰撞许可不变。干涉策略升级到 v3，旧缓存失效；结果增加 UWB 开关和保留碰撞网格数。仅代码和文档补丁，按用户要求未构建、启动、计算、验证或测试，未改源 URDF。
+- 2026-12-10 Heavy 后续补丁：干涉扫描默认升级为 16384 个 Halton 姿态、角点及每轴 33 点边界扫描，再围绕全局碰撞姿态增加最多 4096 次局部加密，格子由 20 mm 改为 5 mm；每姿态／格去重累计命中，以橙→红着色，包含局部偏置，不能解释为碰撞概率。面板新增进度、仅表层开关及不透明度，保留独立显示开关；计算策略版本升级，旧缓存需重算。独立场景与碰撞范围保持原定义，不修改现用限位或运动碰撞许可。
+- 同轮用户要求 Heavy 抓取后绑定矿，直到拔出完成再解除绑定并停在最终位姿，新增“矿位置复位”。已补丁将源 CAD 矿 visual 在启动内存描述中替换为可移动 mesh marker；到真正抓取位后保存 TCP→矿相对变换，运动中同步跟随，拔出末帧先更新再解绑。仅 IK 预览不绑定；夹持期间禁止切矿和重新移动到抓取位。移动／拔出复位同时恢复各自起点的关节、全部矿位姿及绑定状态；空闲时矿位置复位解除绑定、恢复所有矿的 CAD 初始位姿并清除旧 IK／步骤记录，机械臂不动。新增 reset_energy Trigger 服务和 energy_objects MarkerArray；仅 RViz 位姿跟随，不接硬件或 MoveIt 附着碰撞物，离线干涉输入仍为源 CAD 初始几何。以上补丁按用户再次明确要求，未构建、启动、扫描、验证或测试；源 URDF、JSON 限位及 Engineer 业务代码未改。
+- Heavy 目录按用户要求收拢为根目录 `urdf/`、`src/`、必要 JSON 与启动入口；当前模型位于 `urdf/urdf_urdf/urdf.urdf`，代码／文档／RViz 配置／结果／缓存均在 `src/`，集中路径定义为 `src/project_paths.py`，仅在活动 `urdf/` 中解析唯一 URDF。早期目录迁移未运行构建或验证；后续适配见下文。
+- Heavy 限位按用户要求统一配置在 `../Heavy_2027urdf/joint_limits.json`（单位度，省略关节使用默认 360°）；`src/grasp_limits.py` 读取后供 IK、度数 GUI 和规划模型共用，修改配置后重启。此配置迁移按用户要求未运行验证。
+- 2026-12-09 用户指定继续修改 Heavy 的抓取 IK／直线拔出，仅打代码补丁，不修改 URDF 或当前限位，不运行验证。Heavy `src/tcp_config.py` 在读取 Engineer TCP 配置后局部追加 X 轴 +90° 的坐标旋转，TCP 原点不变；Heavy IK、marker 与 Cartesian planner 共用该有效变换，Engineer YAML 不变。抓取要求 TCP +Z 同向对齐矿朝小头的 +Z，拔出沿矿 -Z 朝大头、保持姿态；不再接受反向抓取。用户确认当前有两个矿，RViz 抓取 IK 分组新增“切换矿”按钮及目标序号，经 `/heavy_grasp/switch_target` 在 CAD 能量单元间循环，IK 与拔出均使用当前目标；切换清除旧解／旧路径并更新目标 marker，保留当前关节角，随后手动求解／应用。按用户要求后台预览进程已关闭；补丁未构建、未求解、未验证，不能宣称抓取或路径可用。
+- 2026-12-09 后续用户确认运动对象仅为 RViz 主模型，已按方案补丁接入 Heavy OMPL 到所选 IK 的移动与 CartesianPath 直线拔出，规划成功后按时间轨迹更新主模型；不接串口。到位路径固定所选 IK，在配置总预算内比较多次成功候选的关节路径长度，并显示统计；碰撞全部放开，限位与完整轨迹检查保留。“应用角度”现仅显示独立静态终点影像，不再改当前关节角；原拔出轨迹动画已移除。移动／拔出各有复位，立即停止本步并恢复本步开始状态，迟到规划结果作废；移动复位清除拔出历史，切矿／手动改角清除两步快照。入口仍为 Heavy `start.sh`；新增 move_to_grasp、reset_move、reset_extraction Trigger 服务，plan_extraction 改为规划后自动运动，内部新增 motion_plan（GetMotionPlan）及带请求时间戳的统计话题。使用与接口见 `../Heavy_2027urdf/src/PREVIEW.md`。本轮仍按用户要求未构建、未启动、未验证；URDF、限位文件及 Engineer 业务代码未改。
+- 同日用户反馈移动按钮灰色；读取用户启动日志确认 Heavy 规划器在初始化时报 `Property: type i doesn't match property's declared type j` 后退出。已将 PipelinePlanner 的 num_planning_attempts 属性从 int 字面量改为 unsigned int（1u），并补充规划服务未连接的面板状态与提示。这里只读取现场日志并打补丁，未代用户构建、重启或进行运动验证；实际恢复情况待重启后确认。
+- 2026-12-10 用户要求在 Heavy 左侧面板增加依据当前 JSON 限位计算的干涉范围查看及开关。已新增 calculate_interference.py、interference_preview.py 与独立 MoveIt 接触扫描程序；默认 4096 个 Halton 姿态加边界采样，按 CAD 碰撞网格检查固定 base_link 与 link_2～link_6，将接触区累计为红色 20 mm 格子。排除 base_link／link_1 的直接装配连接，不计算机械臂节间干涉；这是采样结果，不是连续全域证明或完整干涉体。面板新增异步计算／进度、独立“显示干涉范围”开关，保留“显示工作空间”开关，配置可保存；旧结果按模型／限位签名失效隐藏。检测用独立场景，不改变现有运动的碰撞放行，不修改 URDF／限位。用户再次要求尽快且不跑验证，本轮未构建、未启动、未扫描或验证；接口及脚本说明见 Heavy src/PREVIEW.md。
+- 同日用户明确要求重新运行当前 Heavy 模型的限位搜索，提供 5 组互不包含的方案，并确认沿用原来的包络／高度约束。新增 search_current_limits.py，复用 calculate_yaw_limits.py 提取出的全周腕部包络模型；已实际运行搜索及连续校验。5 组均在当前 JSON 范围内，固定 j1=[-5,135]、j3/j4/j5 各 [-180,180]；j0／j2 分别为 [-37.8,35.7]／[-5,113]、[-39.1,36.7]／[-5,104.7]、[-40.4,37.8]／[-5,98.5]、[-41.7,38.9]／[-5,93.8]、[-43,40]／[-5,90] 度。均通过左右包络和 1.25 m 上界的连续保守校验，逐对包含关系检查通过；不检查地面或车身／自身碰撞，不代表抓取或实机可用。当前源限位组合未通过该保守校验。报告及 5 份可选 JSON 位于 Heavy src/results/five_limits_20261210*.json，未覆盖 joint_limits.json 或 URDF；输入哈希、导出文件和候选子集关系已核对。
+- 2026-12-10 用户进一步要求 Heavy 抓取改为“OMPL 到预抓取，再笛卡尔直线到抓取”。IK 现直接求预抓取位：参考 Engineer 的局部接近轴（当前 TCP +X），按每组 IK 自身朝向从矿中心后退 8 cm（用户随后更正，代码统一为 0.08 m）；不使用固定基座退向，也不继承 Engineer 当前 0.12 m 的退距。+Z 同向朝小头、绕矿轴的 X 方向自由及 Heavy TCP 修正保持原定义。应用角度仅预览预抓取 IK，move_to_grasp 从当前状态规划到所选预抓取 IK，再从 OMPL 实际末态用 CartesianPath 规划直线接近；两段都完整成功才合并运动，第二段失败保持原位。OMPL 段仍按本次候选长度选解，直线段步长取配置值与退距四分之一的较小值，碰撞全部放开；独立拔出仍要求真正抓取到位，移动复位覆盖整步，第二段请求也支持作废。接口、IK 记录及 UI 已同步为预抓取语义。用户明确不跑验证与测试，本轮仅代码／文档补丁，未构建、启动、求解或测试；URDF、现用限位及 Engineer 业务未修改。
+- 同日用户更换 Heavy CAD 为 `urdf/urdf_urdf/urdf.urdf`（源码哈希 cf7adf55…），要求适配代码但不改限位。当前 JSON 是 j0=[-38,36]、j1=[-5,135]、j2=[-5,113]，腕部三个关节各 ±180°，本次保持原样。模型路径已统一为活动目录内唯一 URDF，网格随文件位置解析；关节按名称读取新 origin／axis，兼容 continuous／revolute。新版末端轴由局部 X 改为 Y，TCP 用同一刚性电机壳体的 visual 变换换算到新版 link_6，参考锚点固化在代码而非依赖 old/；保留先前物理 TCP、局部 +90° 修正和 8 cm 预抓取定义。限位／工作空间球包络投影改为沿真实腕轴点积，不再硬编码 X 分量。最新文件包含三个矿组件，切换仍动态枚举。用户澄清 TCP +Z 对齐的仍是矿朝小头的对称轴（原 energy_link +Z），不是 visual +Z 或 base_link +Z。旧模型计算结果不能当作新版验证；本轮仅源码读取与补丁，未构建、启动、求解或测试，未改 URDF／限位文件。
+- 随后用户指出 TCP 定义不应叠加旋转，要求最末端 link 向外平移。已移除上一条中的 CAD 壳体锚点换算和历史 +90° 修正：Heavy `tcp_config.py` 统一直接定义当前 link_6→TCP 的 xyz=[0,0.12,0] m、rpy=[0,0,0] rad，不再继承 Engineer 的 TCP；全部 Heavy 消费者共用该定义。预抓取方向随当前夹爪外伸轴改为 TCP +Y，沿 -Y 退后 8 cm，再 +Y 接近；抓取 +Z 同向朝矿小头的约束不变。此补丁未构建、启动或运动验证。用户最后明确“限位不用搜”，停止后续限位搜索，不应用任何候选；当前 JSON 已读取到 j1=[-135,5]，其他关节仍保持文件现值，不覆盖用户改动。此前新版搜索因重复候选／随后输入限位变化未生成最终五组报告，不能引用为新版方案。
+- 用户随后将矿抓取 +Z 改为固定朝上，替代此前“朝小头”的方向定义：采用地面／包络系 envelope_frame +Z，并转换到 CAD base_link；TCP +Z 同向，绕竖直 Z 的转角仍自由。矿目标 marker、预抓取 IK 和抓取到位检查已统一，几何轴／大小头仅继续确定朝大头的拔出方向，不再把拔出等同于抓取 -Z。TCP 无旋转的直接平移、8 cm 预抓取、现有限位及 URDF 不变；仅代码与说明补丁，未构建、启动、验证或测试。
+- 2026-12-07 用户指定在兄弟目录 `../Heavy_2027urdf/` 实现车身能量单元抓取 IK 与平放 RViz 控制；相关脚本在该目录 `src/`，根目录保留启动入口。仅参考 Engineer 配置与实现，不修改既有取矿／兑矿链路。Heavy IK 现加入第 5 组原始关节角限位：j0 ±45°、j1/j2 −5～46°、j4 ±90°，未列出的 j3/j5 各 ±180°；预览和规划模型使用相同范围。旧的 12 组无限位结果仅留作历史，不代表新约束有解。用户进一步要求取消独立 IK 预览条件：应用按钮（Trigger）直接写入当前关节角，自定义度数 GUI 双向同步同一状态，ROS JointState 仍用弧度，不保留切回旧手动角度的分支。IK 控件下新增路径规划分组，以当前关节状态为起点，使用 Eng 同款 MTC CartesianPath 保持朝向、沿矿轴朝大头直线拔出，可重复点击重新规划；起点需满足抓取几何，距离／步长／速度等参考 Eng 配置，沿用 pick 拔出阶段的广泛接触许可，无碰撞或包络保证。按用户要求本轮未运行构建、求解或验证；不能标记为已验证可用。具体入口、结果及接口见 `../Heavy_2027urdf/src/PREVIEW.md`。
 - 2026-12-02 用户确定后续在 `main` 分支开发。已将本地及远程 `main` 快进至车上验证的 `jetson` 提交 `f119554645e1a4793d88cb986d7da0778a836137`，并创建、推送附注标签 `jetson：视觉稳定取单个矿`。该标签仅标记该稳定提交，不包含当前未提交的兑矿开发；不随意移动已发布标签。
 - 操作前检查本仓库 Git 状态，保留用户已有改动；不擅自清理、还原、提交或推送。
 - 新功能在本仓库实现。父目录其他参考仓库默认只读，不跨仓库批量修改；模型、权重和数据遵循来源许可。

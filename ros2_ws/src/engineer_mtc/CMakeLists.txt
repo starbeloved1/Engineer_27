@@ -28,6 +28,7 @@ target_link_libraries(grasp_geometry PUBLIC Eigen3::Eigen)
 ament_target_dependencies(grasp_geometry PUBLIC geometry_msgs)
 add_library(engineer_mtc_core STATIC
   src/node/mtc_node.cpp
+  src/node/task_manager.cpp
   src/shared/vision_target_buffer.cpp
   src/pick/planner.cpp
   src/pick/execution.cpp
@@ -43,6 +44,7 @@ add_library(engineer_mtc_core STATIC
   src/shared/energy_scene.cpp
   src/node/target_processor.cpp
   src/node/task_planner.cpp
+  src/shared/mtc_solver.cpp
   src/node/mtc_feedback.cpp
 )
 target_include_directories(engineer_mtc_core PUBLIC include)

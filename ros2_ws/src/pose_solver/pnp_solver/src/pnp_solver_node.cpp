@@ -108,6 +108,7 @@ PnpSolverNode::PnpSolverNode(const rclcpp::NodeOptions& options) : Node("pnp_sol
   tf_buffer_ = std::make_unique<tf2_ros::Buffer>(get_clock());
   tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
   observation_pub_ = create_publisher<Observations>(output_topic, 1);
+  frame_pub_ = create_publisher<engineer_msg::msg::VisionFrame>(pose_topic + "/session", 1);
   pose_pub_ = create_publisher<geometry_msgs::msg::PoseArray>(pose_topic, 1);
   status_pub_ = create_publisher<diagnostic_msgs::msg::DiagnosticArray>("~/diagnostics", 1);
   info_sub_ = create_subscription<CameraInfo>(info_topic, rclcpp::SensorDataQoS(),
@@ -207,6 +208,7 @@ void PnpSolverNode::publish(Observations raw, double processing_ms)
   auto output = transform(raw);
   if (!fresh(raw.header))
   {
+    ready_ = false;
     invalidate(output, "观测已过期或时间异常");
     filter_->reset();
   }
@@ -218,6 +220,11 @@ void PnpSolverNode::publish(Observations raw, double processing_ms)
   for (const auto& core : output.cores)
     if (core.valid) poses.poses.push_back(core.pose);
   pose_pub_->publish(poses);
+  engineer_msg::msg::VisionFrame frame;
+  frame.ready = ready_;
+  frame.token = token_;
+  frame.targets = poses;
+  frame_pub_->publish(frame);
   diagnostic_msgs::msg::DiagnosticStatus status;
   status.name = get_fully_qualified_name();
   status.hardware_id = "keypoints_pnp_tf";
@@ -247,6 +254,11 @@ void PnpSolverNode::fail(const std_msgs::msg::Header& header, const std::string&
 
 void PnpSolverNode::onDetections(const Detections::ConstSharedPtr& message)
 {
+  if (message->token != token_)
+  {
+    token_ = message->token;
+    filter_->reset();
+  }
   const auto received = SteadyClock::now();
   const auto stamp = stampNs(message->header);
   if (last_header_ && (last_header_->frame_id != message->header.frame_id ||
@@ -266,6 +278,7 @@ void PnpSolverNode::onDetections(const Detections::ConstSharedPtr& message)
   else if (message->header.frame_id != camera_->header.frame_id ||
            message->image_width != camera_->width || message->image_height != camera_->height)
     reason = "关键点与 CameraInfo 的光学坐标系或尺寸不一致";
+  ready_ = reason.empty();
   if (!reason.empty() || message->detections.empty())
   {
     filter_->reset();

@@ -89,7 +89,7 @@ class Pipeline:
         return [event for event in self.events() if event['event'] == 'start']
 
     def wait_started(self, mode):
-        expected = {'vision': 6, 'pose': 5, 'competition': 9, 'mtc': 3}[mode]
+        expected = {'vision': 6, 'pose': 5, 'competition': 7, 'mtc': 3}[mode]
         wait_until(lambda: len(self.started()) == expected)
 
     def stop(self):

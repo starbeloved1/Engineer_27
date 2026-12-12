@@ -1,10 +1,10 @@
 {
   "debug": true,
-  "mode": "mtc",
+  "mode": "vision",
   "use_rviz": true,
   "parameters": {
     "engineer_mtc": {
-      "execution": {"mode": "step"}
+      "execution": {"automatic": false, "target_wait_timeout": 3.0, "mode": "step"}
     },
     "serial_driver": {
       "use_mock_hardware": true,

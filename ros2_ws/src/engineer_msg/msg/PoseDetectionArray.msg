@@ -6,3 +6,5 @@ bool valid
 string message
 float64 processing_ms # 模块处理耗时
 engineer_msg/PoseDetection[] detections
+
+uint64 token

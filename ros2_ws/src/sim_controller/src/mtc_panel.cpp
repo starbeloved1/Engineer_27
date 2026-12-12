@@ -14,11 +14,11 @@ namespace sim_controller
 namespace
 {
 const std::array<const char *, 8> service_names{
-    "plan", "plan_manual", "plan_place", "execute", "next_stage", "cancel", "replay", "plan_exchange"};
+    "plan", "plan_manual", "plan_place", "execute", "next_stage", "cancel", "replay", "start"};
 const std::array<const char *, 8> button_names{
-    "视觉取矿规划", "手动目标规划", "持矿存车规划", "执行", "下一阶段", "取消任务", "重播规划（仅预览）", "兑矿抓柱规划"};
-const std::array<const char *, 8> phase_names{
-    "空闲", "规划中", "规划就绪", "执行中", "等待下一阶段", "成功", "失败", "已取消"};
+    "规划", "手动目标规划", "持矿存车规划", "执行", "下一阶段", "取消任务", "重播规划（仅预览）", "启动"};
+const std::array<const char *, 10> phase_names{
+    "空闲", "规划中", "规划就绪", "执行中", "等待下一阶段", "成功", "失败", "已取消", "等待锁框", "视觉采样"};
 } // namespace
 
 MtcPanel::MtcPanel(QWidget *parent) : rviz_common::Panel(parent)
@@ -130,7 +130,10 @@ void MtcPanel::updateStatus(const Status &status)
   status_label_->setText(QString("%5 · 任务 %1 · 阶段 %2 · %3 · %4")
       .arg(static_cast<qulonglong>(status.task_id)).arg(status.stage)
       .arg(phase).arg(QString::fromStdString(status.execution_mode)).arg(task));
-  detail_label_->setText(QString::fromStdString(status.message));
+  detail_label_->setText(QString("%1 · mode %2 · 视觉%3 · 采样 %4/%5\n%6")
+      .arg(status.automatic ? "自动" : "手动").arg(status.hardware_mode)
+      .arg(status.vision_ready ? "就绪" : "未就绪").arg(status.samples)
+      .arg(status.samples_required).arg(QString::fromStdString(status.message)));
   updateControls();
 }
 
@@ -146,16 +149,18 @@ void MtcPanel::updateControls()
     }
   const bool pending = std::any_of(commands_.begin(), commands_.end(),
       [](const Command &command) { return command.pending; });
-  const bool working = status_.phase == Status::PLANNING || status_.phase == Status::EXECUTING;
+  const bool working = status_.phase == Status::WAITING_TARGET ||
+      status_.phase == Status::SAMPLING || status_.phase == Status::PLANNING || status_.phase == Status::EXECUTING;
   const bool waiting = status_.phase == Status::WAITING_NEXT;
-  const bool can_plan = status_received_ && !pending && !working && !waiting;
+  const bool idle = status_received_ && !pending && !working && !waiting && status_.phase != Status::READY;
+  const bool test = idle && !status_.automatic && status_.hardware_mode == 2;
   const std::array<bool, CommandCount> allowed{
-      can_plan, can_plan, can_plan,
-      status_received_ && !pending && status_.phase == Status::READY,
-      status_received_ && !pending && waiting && status_.execution_mode == "step",
+      idle && !status_.automatic && status_.vision_ready, test, test,
+      !status_.automatic && status_received_ && !pending && status_.phase == Status::READY,
+      !status_.automatic && status_received_ && !pending && waiting && status_.execution_mode == "step",
       pending || working || waiting || (status_received_ && status_.phase == Status::READY),
       status_received_ && !pending && !working && status_.phase != Status::IDLE,
-      can_plan};
+      idle && status_.automatic && status_.vision_ready};
   for (size_t i = 0; i < commands_.size(); ++i)
   {
     const auto &command = commands_[i];

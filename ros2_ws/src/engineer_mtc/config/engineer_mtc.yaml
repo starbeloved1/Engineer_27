@@ -17,12 +17,14 @@ engineer_mtc:
       energy_urdf: ""
 
     execution:
-      mode: auto # auto 连续执行；step 每阶段完成后等待
+      automatic: false # true 仅接受 start，连续执行
+      target_wait_timeout: 3.0 # s，锁框和连续取样共用
+      mode: auto # 手动流程：auto 连续执行；step 每阶段等待
       max_joint_age: 1.0 # s
       hardware_status_timeout: 0.2 # s，执行须有新鲜硬件状态
 
     pick:
-      pose_topic: /vision/icp/object_poses
+      pose_topic: /vision/icp/object_poses # 物体原点／轴向为 URDF energy_link，header 指定表达参考系
       target_index: 0
       target_average_samples: 5 # 最近连续有效位姿取平均
       target_average_max_age: 5.0
@@ -33,13 +35,13 @@ engineer_mtc:
       planning_attempts: 10 # OMPL 规划尝试次数
       max_ik_solutions: 20 # 预抓取 IK 候选解上限
       cartesian_step: 0.005 # m，直线插值步长
-      object_to_tcp_xyz: [-0.000734251986318, -0.001468988580768, 0.004329394048142] # m
-      object_to_tcp_rpy: [0.002550760731211, -0.000000107428275, -0.000003732645167] # rad
+      object_to_tcp_xyz: [0.0, 0.0, 0.0] # m，抓取视觉输出的物体原点
+      object_to_tcp_rpy: [0.0, 0.0, 0.0] # rad，TCP 与物体坐标系同向
       approach_axis: [1.0, 0.0, 0.0] # TCP 坐标系下的接近方向
       pregrasp_distance: 0.12 # m
       include_approach: true
       touch_links: [link_6]
-      extraction_axis: [0.000000116949, 0.002550757964758, -0.999996746811604] # 矿坐标系下
+      extraction_axis: [0.0, 0.0, -1.0] # URDF energy_link 的 -Z，朝大头拔出
       extraction_distance: 0.15 # m
 
     place:
@@ -54,7 +56,7 @@ engineer_mtc:
       storage_insertion_axis: [0.0, 0.0, -1.0] # 基坐标下的入槽方向
       storage_distance: 0.10 # m
       retreat_distance: 0.07 # m
-      storage_xyz: [-0.277770576390778, 0.230947485257963, 0.19]
+      storage_xyz: [-0.277770576390778, 0.230947485257963, 0.19] # energy_link 在基座系中的目标位置
       storage_rpy: [3.141592653589793, 0.0, 2.09439510]
 
     exchange:

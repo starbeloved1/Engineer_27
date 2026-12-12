@@ -1,6 +1,7 @@
 #include "icp_registration/icp_registration_node.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <pcl/common/transforms.h>
 #include <pcl/kdtree/kdtree_flann.h>
@@ -14,11 +15,15 @@ namespace
 {
 using ColorCloud = pcl::PointCloud<pcl::PointXYZRGB>;
 
-bool isLockedRoi(const vision_msgs::msg::Detection2DArray& detections)
+uint64_t lockToken(const vision_msgs::msg::Detection2DArray& detections)
 {
-  return !detections.detections.empty() &&
-         std::all_of(detections.detections.begin(), detections.detections.end(),
-                     [](const auto& detection) { return detection.id == "__locked_yolo_roi__"; });
+  if (detections.detections.empty()) return 0;
+  const auto& id = detections.detections.front().id;
+  constexpr std::string_view prefix = "locked:";
+  if (id.compare(0, prefix.size(), prefix) != 0) return 0;
+  uint64_t token = 0;
+  auto result = std::from_chars(id.data() + prefix.size(), id.data() + id.size(), token);
+  return result.ec == std::errc{} && result.ptr == id.data() + id.size() ? token : 0;
 }
 
 template <class Cloud>
@@ -148,6 +153,7 @@ IcpRegistrationNode::IcpRegistrationNode(const rclcpp::NodeOptions& options)
       constraint_config.hexagon_min_observations < 2)
     throw std::invalid_argument("迭代数、点数、距离、框收缩、分数、超时或六矿布局参数无效");
   constraints_ = std::make_unique<PoseConstraints>(constraint_config);
+  frame_pub_ = create_publisher<engineer_msg::msg::VisionFrame>(pose_topic + "/session", 1);
   pose_pub_ = create_publisher<geometry_msgs::msg::PoseArray>(pose_topic, 10);
   raw_pose_pub_ = create_publisher<geometry_msgs::msg::PoseArray>(raw_pose_topic, 10);
   roi_pub_ = create_publisher<sensor_msgs::msg::PointCloud2>(roi_topic, 1);
@@ -221,6 +227,11 @@ void IcpRegistrationNode::publishEmpty(const std_msgs::msg::Header& header)
   geometry_msgs::msg::PoseArray poses;
   poses.header = header;
   pose_pub_->publish(poses);
+  engineer_msg::msg::VisionFrame frame;
+  frame.ready = ready_;
+  frame.token = token_;
+  frame.targets = poses;
+  frame_pub_->publish(frame);
   raw_pose_pub_->publish(poses);
   roi_pub_->publish(cloudMessage(ColorCloud{}, header));
   target_pub_->publish(cloudMessage(ColorCloud{}, header));
@@ -239,12 +250,13 @@ void IcpRegistrationNode::checkTimeout()
   if (output_active_)
   {
     auto header = last_header_;
+    ready_ = false;
     header.stamp = now();
     publishEmpty(header);
   }
   {
     std::lock_guard<std::mutex> lock(detections_mutex_);
-    if (detections_ && !isLockedRoi(*detections_) && !fresh(detections_->header.stamp))
+    if (detections_ && !fresh(detections_->header.stamp))
       detections_.reset();
   }
   last_transforms_.clear();
@@ -265,9 +277,17 @@ void IcpRegistrationNode::receiveCloud(const sensor_msgs::msg::PointCloud2::Cons
     std::lock_guard<std::mutex> lock(detections_mutex_);
     detections = detections_;
   }
+  ready_ = false;
+  const auto token = detections ? lockToken(*detections) : 0;
+  if (token != token_)
+  {
+    last_transforms_.clear();
+    constraints_->reset();
+    token_ = token;
+  }
   if (!detections || !source_ || source_->empty() || camera_k_(2, 2) == 0 ||
       !fresh(message->header.stamp) ||
-      (!isLockedRoi(*detections) && !fresh(detections->header.stamp)))
+      !fresh(detections->header.stamp))
   {
     RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 3000,
         "配准输入不可用: detection=%d model=%d camera=%d cloud_age=%.3fs detection_age=%.3fs limit=%.3fs",
@@ -279,12 +299,15 @@ void IcpRegistrationNode::receiveCloud(const sensor_msgs::msg::PointCloud2::Cons
     publishEmpty(header);
     return;
   }
+  ready_ = !camera_frame_.empty() && detections->header.frame_id == camera_frame_;
   last_input_ = now();
   if (detections->detections.empty())
   {
     publishEmpty(header);
     return;
   }
+  if (token_ && rclcpp::Time(header.stamp) < rclcpp::Time(detections->detections.front().header.stamp))
+    return;  // 已锁定，但这帧点云早于首次锁定图像。
   if (camera_frame_.empty() || detections->header.frame_id != camera_frame_)
   {
     RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000,
@@ -445,6 +468,11 @@ void IcpRegistrationNode::receiveCloud(const sensor_msgs::msg::PointCloud2::Cons
   aligned_pub_->publish(cloudMessage(aligned_all, header));
   raw_pose_pub_->publish(raw_poses);
   pose_pub_->publish(poses);
+  engineer_msg::msg::VisionFrame frame;
+  frame.ready = ready_;
+  frame.token = token_;
+  frame.targets = poses;
+  frame_pub_->publish(frame);
   output_active_ = !roi_all.empty() || !target_all.empty() || !poses.poses.empty();
 }
 }  // namespace icp_registration

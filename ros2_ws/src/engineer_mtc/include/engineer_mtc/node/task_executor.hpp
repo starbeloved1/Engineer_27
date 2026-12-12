@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 #include "engineer_mtc/node/mtc_runtime.hpp"
 
 namespace engineer_mtc
@@ -9,7 +10,6 @@ class MtcFeedback;
 class TaskExecutor
 {
 public:
-  using Trigger = std_srvs::srv::Trigger;
   using Status = engineer_msg::msg::TaskStatus;
   using Execute = moveit_task_constructor_msgs::action::ExecuteTaskSolution;
   using GoalHandle = rclcpp_action::ClientGoalHandle<Execute>;
@@ -20,18 +20,22 @@ public:
   }
 
   void updateJoints(sensor_msgs::msg::JointState::ConstSharedPtr message);
-  void updateHardware(engineer_msg::msg::HardwareStatus::ConstSharedPtr message);
-  /// 纯规划和重播不要求硬件控制权。
-  bool executionNeedsHardware();
+  void refreshGripper();
   void checkHardware();
-  /// 规划候选与执行起点共用的轨迹范围校验。
-  static void checkTrajectoryLimits(const moveit_task_constructor_msgs::msg::Solution &solution);
-  void startExecution(bool next, Trigger::Response &response);
-  void cancel(Trigger::Response &response);
+  void prepareAutomatic();
+  void cancelGoal();
+
+  // 每个阶段单独记录回滚信息，确认完成后丢弃。
+  struct StageProgress
+  {
+    bool contact = false;
+    std::optional<moveit_msgs::msg::AllowedCollisionMatrix> collision_baseline;
+  };
+  void executeStage(ExecutionPlan &plan, StageProgress &progress);
+  std::string recover(ExecutionPlan &plan, const StageProgress &progress, std::string detail);
+  void checkStart(const moveit_task_constructor_msgs::msg::Solution &solution);
 
 private:
-  void runExecution();
-  void checkStart(const moveit_task_constructor_msgs::msg::Solution &solution);
   bool gripperAt(bool closed);
   rclcpp::Node &node_;
   MtcRuntime &runtime_;

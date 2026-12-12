@@ -14,6 +14,7 @@ icp_registration:
     raw_aligned_cloud_topic: /vision/icp/raw_aligned_cloud
     raw_pose_topic: /vision/icp/raw_object_poses # pose
 
+    # ply仅供icp内部求解和转换，后续统一参照urdf坐标实现
     ply_to_energy_xyz: [0.000734246038, -0.001457943306, 0.004333127084]
     ply_to_energy_rpy: [3.139041892859, -0.000000116949, -0.000003732359]
 

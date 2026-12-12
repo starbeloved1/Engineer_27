@@ -23,3 +23,12 @@ bool gripper_known
 bool gripper_closed
 bool object_attached
 string message
+
+uint8 WAITING_TARGET=8
+uint8 SAMPLING=9
+bool automatic
+uint8 required_mode
+uint8 hardware_mode
+bool vision_ready
+uint16 samples
+uint16 samples_required

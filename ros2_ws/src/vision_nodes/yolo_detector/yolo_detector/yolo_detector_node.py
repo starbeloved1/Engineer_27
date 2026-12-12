@@ -17,6 +17,7 @@ from vision_msgs.msg import Detection2D, Detection2DArray, ObjectHypothesisWithP
 
 from .cloud_overlay import CloudOverlay
 from .manual_roi import ManualRoiSelector
+from vision_manager import TargetSession
 from .detection_visualization import draw_detections
 
 
@@ -35,7 +36,7 @@ class YoloDetector(Node):
         if not 1 <= self.visualization_jpeg_quality <= 100:
             raise ValueError("visualization_jpeg_quality 必须在 [1, 100] 范围内")
         self.use_manual_roi = self.declare_parameter("use_manual_roi", False).value
-        self.auto_lock_detection = self.declare_parameter("auto_lock_detection", True).value
+        self.session = TargetSession(self, self.clear_lock)
         locked_rate = float(self.declare_parameter("locked_detection_rate_hz", 10.0).value)
         if not math.isfinite(locked_rate) or locked_rate <= 0:
             raise ValueError('locked_detection_rate_hz 须为有限正数')
@@ -45,7 +46,7 @@ class YoloDetector(Node):
         self.locked_image_shape = None
         self.manual_roi = ManualRoiSelector()
         model_path = self.declare_parameter(
-            "model_path", "model/best1.pt").value
+            "model_path", "model/best.pt").value
         self.conf_thres = float(self.declare_parameter("conf_thres", 0.5).value)
         self.iou_thres = float(self.declare_parameter("iou_thres", 0.45).value)
         self.device_name = self.declare_parameter("device", "cpu").value.strip().lower()
@@ -133,12 +134,18 @@ class YoloDetector(Node):
             response.message = '请先设置 /yolo_detector 的 use_manual_roi=true'
         return response
 
-    def redetect(self, request, response):
+    def clear_lock(self):
         self.locked_detections = None
         self.locked_image_shape = None
         self.last_locked_frame_at = None
         # 立即撤销下游缓存的固定框，避免重新检测期间继续使用旧框。
         self.detection_pub.publish(Detection2DArray())
+
+    def redetect(self, request, response):
+        if self.session.token:
+            response.message = '当前任务正在锁框，请先取消任务'
+            return response
+        self.clear_lock()
         response.success = True
         response.message = '已清除锁定框，等待下一次有效 YOLO 检测'
         self.get_logger().info(response.message)
@@ -209,25 +216,19 @@ class YoloDetector(Node):
         self.update_manual_mode()
         detections = Detection2DArray()
         detections.header = message.header
-        if self.use_manual_roi:
-            if self.manual_roi.update_image(image, message.header.frame_id):
-                self.get_logger().warning('彩色图尺寸或 frame_id 改变，手动 ROI 已失效，请重新拖框')
+        shape = (message.width, message.height, message.header.frame_id)
+        if self.locked_detections is not None:
+            if shape != self.locked_image_shape:
+                self.detection_pub.publish(detections)
+                return
+            # 数组时间为当前图像，框内保留首次锁定时间，供 ICP 排除锁定前点云。
+            detections.detections = deepcopy(self.locked_detections)
+        elif self.use_manual_roi:
+            self.manual_roi.update_image(image, message.header.frame_id)
             if self.manual_roi.roi is not None:
-                # 每帧重建消息与采集时间戳，框坐标保持不变，不伪装成目标跟踪。
                 self.append_detection(detections, message.header, self.manual_roi.roi,
                                       'manual_roi', 1.0, manual=True)
         else:
-            shape = (message.width, message.height, message.header.frame_id)
-            if self.locked_detections is not None and self.locked_image_shape != shape:
-                self.locked_detections = None
-                self.locked_image_shape = None
-                self.get_logger().warning('图像尺寸或坐标系变化，已清除锁定框')
-        if not self.use_manual_roi and self.locked_detections is not None:
-            # 新时间戳表示此框用于当前图像，不表示重新执行了检测。
-            detections.detections = deepcopy(self.locked_detections)
-            for detection in detections.detections:
-                detection.header = message.header
-        elif not self.use_manual_roi:
             self.load_model()
             result = self.model.predict(
                 source=image, conf=self.conf_thres, iou=self.iou_thres,
@@ -238,14 +239,13 @@ class YoloDetector(Node):
                         boxes.xyxy.numpy(), boxes.conf.numpy(), boxes.cls.numpy()):
                     self.append_detection(detections, message.header, xyxy,
                                           str(int(class_id)), confidence)
-            if self.auto_lock_detection and detections.detections:
-                for detection in detections.detections:
-                    detection.id = '__locked_yolo_roi__'
-                self.locked_detections = deepcopy(detections.detections)
-                self.locked_image_shape = shape
-                self.get_logger().info('已锁定首次有效检测框；移动相机或目标后请调用 ~/redetect')
+        if (self.locked_detections is None and self.session.eligible(message.header)
+                and detections.detections):
+            for detection in detections.detections:
+                detection.id = f'locked:{self.session.token}'
+            self.locked_detections = deepcopy(detections.detections)
+            self.locked_image_shape = shape
 
-        # 空数组明确表示这一帧没有检测到目标，时间戳仍是原图采集时刻
         self.detection_pub.publish(detections)
         self.publish_visualization(image, detections)
         self.frame_count += 1

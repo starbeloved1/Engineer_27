@@ -1,8 +1,12 @@
 #pragma once
+#include "engineer_mtc/shared/task_session.hpp"
 #include "engineer_mtc/shared/energy_scene.hpp"
 #include "engineer_mtc/shared/motion_settings.hpp"
 #include "engineer_mtc/shared/execution_plan.hpp"
 #include <atomic>
+#include <engineer_msg/msg/vision_frame.hpp>
+#include <engineer_msg/msg/vision_status.hpp>
+#include <engineer_msg/srv/target_lock.hpp>
 #include <chrono>
 #include <engineer_msg/msg/task_status.hpp>
 #include <geometry_msgs/msg/pose_array.hpp>
@@ -44,10 +48,17 @@ struct MtcRuntime
   RobotSettings robot_;
   double max_joint_age_;
   std::string execution_mode_;
-  std::atomic<bool> busy_{false};
-  std::atomic<bool> cancel_requested_{false};
+  bool automatic_ = false;
+  double target_wait_timeout_ = 3.;
+  using Lock = engineer_msg::srv::TargetLock;
+  using Frame = engineer_msg::msg::VisionFrame;
+  using VisionStatus = engineer_msg::msg::VisionStatus;
+  rclcpp::Client<Lock>::SharedPtr lock_[2], unlock_[2];
+  rclcpp::Subscription<VisionStatus>::SharedPtr supervisor_sub_;
+  std::atomic<bool> supervised_{false};
+  std::atomic<uint8_t> ready_mode_{0};
   std::atomic<bool> owned_{false};
-  std::mutex input_mutex_, state_mutex_, goal_mutex_, scene_mutex_, command_mutex_;
+  std::mutex input_mutex_, state_mutex_, goal_mutex_, scene_mutex_;
   Status status_;
   geometry_msgs::msg::PoseStamped::ConstSharedPtr manual_;
   sensor_msgs::msg::JointState::ConstSharedPtr joints_;
@@ -55,18 +66,12 @@ struct MtcRuntime
   double hardware_timeout_ = .1;
   std::chrono::steady_clock::time_point hardware_received_{};
 
-  // 任务解与执行状态
-  std::mutex planning_mutex_;
-  moveit::task_constructor::Task *active_planning_task_ = nullptr;
-  std::unique_ptr<ExecutionPlan> current_plan_;
-  // 异步硬件监测不访问可能被新规划替换的计划对象。
-  std::atomic<uint8_t> required_mode_{2};
+  // 任务共享信号与跨任务场景状态
+  TaskSession session;
   bool contact_state_needs_review_ = false;
   bool execution_unconfirmed_ = false;
-  std::atomic<bool> plan_valid_{false};
   bool preview_visible_ = false;
   std::chrono::steady_clock::time_point last_preview_update_{};
-  std::thread worker_;
 
   // 场景、TF 和 ROS 通信对象；成员顺序沿用原节点，以保留资源销毁顺序。
   std::unique_ptr<EnergyScene> energy_;
@@ -75,12 +80,12 @@ struct MtcRuntime
   rclcpp::CallbackGroup::SharedPtr service_group_;
   rclcpp_action::Client<Execute>::SharedPtr execute_client_;
   GoalHandle::SharedPtr active_goal_;
-  rclcpp::Subscription<geometry_msgs::msg::PoseArray>::SharedPtr vision_sub_, exchange_sub_;
+  rclcpp::Subscription<Frame>::SharedPtr vision_sub_, exchange_sub_;
   rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr manual_sub_;
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joints_sub_;
   rclcpp::Subscription<engineer_msg::msg::HardwareStatus>::SharedPtr hardware_sub_;
   rclcpp::Service<Trigger>::SharedPtr plan_service_, manual_service_, place_service_,
-      exchange_service_, execute_service_, next_service_, cancel_service_, replay_service_;
+      start_service_, execute_service_, next_service_, cancel_service_, replay_service_;
   rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr object_pub_, grasp_pub_,
       pregrasp_pub_;
   rclcpp::Publisher<moveit_msgs::msg::DisplayTrajectory>::SharedPtr display_pub_;

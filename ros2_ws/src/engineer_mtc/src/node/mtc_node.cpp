@@ -3,6 +3,7 @@
 #include "engineer_mtc/node/task_executor.hpp"
 #include "engineer_mtc/node/target_processor.hpp"
 #include "engineer_mtc/node/task_planner.hpp"
+#include "engineer_mtc/node/task_manager.hpp"
 #include "engineer_mtc/node/parameters.hpp"
 #include "engineer_mtc/pick/planner.hpp"
 #include "engineer_mtc/place/planner.hpp"
@@ -30,7 +31,11 @@ MtcNode::MtcNode(const rclcpp::NodeOptions &options) : Node("engineer_mtc", opti
                                                read(*this, "robot.tip_to_tcp_rpy", zero));
   runtime_.max_joint_age_ = parameters::positive(*this, "execution.max_joint_age", 1.0);
   runtime_.hardware_timeout_ = parameters::positive(*this, "execution.hardware_status_timeout", .1);
+  runtime_.automatic_ = read(*this, "execution.automatic", false);
+  runtime_.target_wait_timeout_ = parameters::positive(*this, "execution.target_wait_timeout", 3.);
   runtime_.execution_mode_ = text("execution.mode", "auto");
+  if (runtime_.automatic_) runtime_.execution_mode_ = "auto";
+  runtime_.status_.automatic = runtime_.automatic_;
   if (runtime_.execution_mode_ != "auto" && runtime_.execution_mode_ != "step")
     throw std::invalid_argument("execution.mode 须为 auto 或 step");
 
@@ -54,6 +59,7 @@ MtcNode::MtcNode(const rclcpp::NodeOptions &options) : Node("engineer_mtc", opti
   target_ = std::make_unique<TargetProcessor>(*this, runtime_, *feedback_, *executor_,
                                               target_settings, exchange_target_settings);
   planner_ = std::make_unique<TaskPlanner>(*this, runtime_, *feedback_, *target_);
+  task_manager_ = std::make_unique<TaskManager>(*this, runtime_, *feedback_, *target_, *planner_, *executor_);
   runtime_.tf_buffer_ = std::make_unique<tf2_ros::Buffer>(get_clock());
   runtime_.tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*runtime_.tf_buffer_);
   const auto qos = rclcpp::QoS(1).reliable().transient_local();
@@ -70,15 +76,15 @@ MtcNode::MtcNode(const rclcpp::NodeOptions &options) : Node("engineer_mtc", opti
   runtime_.preview_pub_ =
       create_publisher<visualization_msgs::msg::MarkerArray>("~/preview_markers", qos);
   feedback_->clearPreview();
-  runtime_.vision_sub_ = create_subscription<geometry_msgs::msg::PoseArray>(
-      target_settings.pose_topic, rclcpp::QoS(1).reliable(),
-      [this](geometry_msgs::msg::PoseArray::ConstSharedPtr m)
+  runtime_.vision_sub_ = create_subscription<MtcRuntime::Frame>(
+      target_settings.pose_topic + "/session", rclcpp::QoS(1).reliable(),
+      [this](MtcRuntime::Frame::ConstSharedPtr m)
       {
         target_->updateVision(m);
       });
-  runtime_.exchange_sub_ = create_subscription<geometry_msgs::msg::PoseArray>(
-      exchange_target_settings.pose_topic, rclcpp::QoS(1).reliable(),
-      [this](geometry_msgs::msg::PoseArray::ConstSharedPtr message)
+  runtime_.exchange_sub_ = create_subscription<MtcRuntime::Frame>(
+      exchange_target_settings.pose_topic + "/session", rclcpp::QoS(1).reliable(),
+      [this](MtcRuntime::Frame::ConstSharedPtr message)
       {
         target_->updateVision(message, TargetSource::Exchange);
       });
@@ -93,8 +99,23 @@ MtcNode::MtcNode(const rclcpp::NodeOptions &options) : Node("engineer_mtc", opti
       std::bind(&TaskExecutor::updateJoints, executor_.get(), std::placeholders::_1));
   runtime_.hardware_sub_ = create_subscription<engineer_msg::msg::HardwareStatus>(
       "/serial_driver/status", qos,
-      std::bind(&TaskExecutor::updateHardware, executor_.get(), std::placeholders::_1));
+      std::bind(&TaskManager::updateHardware, task_manager_.get(), std::placeholders::_1));
   runtime_.service_group_ = create_callback_group(rclcpp::CallbackGroupType::Reentrant);
+  for (int i = 0; i < 2; ++i)
+  {
+    const std::string prefix = i ? "/pose_detector/" : "/yolo_detector/";
+    runtime_.lock_[i] = create_client<MtcRuntime::Lock>(prefix + "lock_target",
+        rmw_qos_profile_services_default, runtime_.service_group_);
+    runtime_.unlock_[i] = create_client<MtcRuntime::Lock>(prefix + "unlock_target",
+        rmw_qos_profile_services_default, runtime_.service_group_);
+  }
+  runtime_.supervisor_sub_ = create_subscription<MtcRuntime::VisionStatus>(
+      "/vision_supervisor/status", qos, [this](MtcRuntime::VisionStatus::ConstSharedPtr s)
+      {
+        runtime_.supervised_ = true;
+        runtime_.ready_mode_ = s->state == MtcRuntime::VisionStatus::READY ? s->mode : 0;
+        task_manager_->monitor();
+      });
   auto service = [this](const std::string &name, auto callback)
   {
     return create_service<Trigger>(name, callback, rmw_qos_profile_services_default,
@@ -104,72 +125,70 @@ MtcNode::MtcNode(const rclcpp::NodeOptions &options) : Node("engineer_mtc", opti
       service("~/plan",
               [this](Trigger::Request::SharedPtr, Trigger::Response::SharedPtr r)
               {
-                planner_->plan(PlanRequest::Vision, *r);
+                task_manager_->request(PlanRequest::Vision, false, *r);
               });
   runtime_.manual_service_ =
       service("~/plan_manual",
               [this](Trigger::Request::SharedPtr, Trigger::Response::SharedPtr r)
               {
-                planner_->plan(PlanRequest::Manual, *r);
+                task_manager_->request(PlanRequest::Manual, false, *r);
               });
   runtime_.place_service_ =
       service("~/plan_place",
               [this](Trigger::Request::SharedPtr, Trigger::Response::SharedPtr r)
               {
-                planner_->plan(PlanRequest::Place, *r);
+                task_manager_->request(PlanRequest::Place, false, *r);
               });
-  runtime_.exchange_service_ =
-      service("~/plan_exchange",
+  runtime_.start_service_ =
+      service("~/start",
               [this](Trigger::Request::SharedPtr, Trigger::Response::SharedPtr response)
               {
-                planner_->plan(PlanRequest::Exchange, *response);
+                task_manager_->request(PlanRequest::Vision, true, *response);
               });
   runtime_.execute_service_ =
       service("~/execute",
               [this](Trigger::Request::SharedPtr, Trigger::Response::SharedPtr r)
               {
-                executor_->startExecution(false, *r);
+                task_manager_->startExecution(false, *r);
               });
   runtime_.next_service_ =
       service("~/next_stage",
               [this](Trigger::Request::SharedPtr, Trigger::Response::SharedPtr r)
               {
-                executor_->startExecution(true, *r);
+                task_manager_->startExecution(true, *r);
               });
   runtime_.cancel_service_ =
       service("~/cancel",
               [this](Trigger::Request::SharedPtr, Trigger::Response::SharedPtr r)
               {
-                executor_->cancel(*r);
+                task_manager_->cancel(*r);
               });
   runtime_.replay_service_ =
       service("~/replay",
               [this](Trigger::Request::SharedPtr, Trigger::Response::SharedPtr r)
               {
-                planner_->replay(*r);
+                task_manager_->replay(*r);
               });
   runtime_.execute_client_ = rclcpp_action::create_client<Execute>(this, "/execute_task_solution",
                                                                    runtime_.service_group_);
   runtime_.preview_timer_ = create_wall_timer(
-      std::chrono::milliseconds(200), std::bind(&TargetProcessor::previewTarget, target_.get()));
+      std::chrono::milliseconds(200), [this]
+      {
+        task_manager_->monitor();
+        task_manager_->monitorHardware();
+        executor_->refreshGripper();
+        target_->previewTarget();
+      });
   runtime_.status_.execution_mode = runtime_.execution_mode_;
-  feedback_->setStatus(Status::IDLE, 0, "等待有效目标；plan 只规划，execute 执行");
+  feedback_->setStatus(Status::IDLE, 0, runtime_.automatic_ ? "等待 start" : "等待 plan");
   RCLCPP_INFO(get_logger(),
-              "MTC ready: mode=%s; plan / plan_place / plan_exchange / execute / next_stage / "
+              "MTC ready: mode=%s; plan / plan_place / start / execute / next_stage / "
               "cancel / replay",
               runtime_.execution_mode_.c_str());
 }
 
 MtcNode::~MtcNode()
 {
-  runtime_.cancel_requested_ = true;
-  {
-    std::lock_guard<std::mutex> l(runtime_.goal_mutex_);
-    if (runtime_.active_goal_ && rclcpp::ok())
-      runtime_.execute_client_->async_cancel_goal(runtime_.active_goal_);
-  }
-  if (runtime_.worker_.joinable())
-    runtime_.worker_.join();
+  task_manager_->shutdown();
 }
-
 } // namespace engineer_mtc

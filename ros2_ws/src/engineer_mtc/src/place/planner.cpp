@@ -5,7 +5,7 @@
 #include "engineer_mtc/node/mtc_runtime.hpp"
 #include "engineer_mtc/node/mtc_feedback.hpp"
 #include "engineer_mtc/node/target_processor.hpp"
-#include "engineer_mtc/node/task_planner.hpp"
+#include "engineer_mtc/shared/mtc_solver.hpp"
 #include "engineer_mtc/shared/motion_stages.hpp"
 #include <moveit/planning_scene/planning_scene.h>
 #include <moveit/task_constructor/storage.h>
@@ -68,7 +68,7 @@ ExecutionPlan PlacePlanner::plan()
                               CollisionMatrix(target.baseline));
   main.task->init();
   feedback_.setStatus(Status::PLANNING, 0, "持矿存车：正在规划主任务");
-  if (!common_.solve(*main.task, 8) || main.task->solutions().empty())
+  if (!solver_.solve(*main.task, 8) || main.task->solutions().empty())
   {
     std::ostringstream reason;
     main.task->explainFailure(reason);
@@ -77,16 +77,16 @@ ExecutionPlan PlacePlanner::plan()
   std::string rejected;
   for (const auto &candidate : main.task->solutions())
   {
-    if (runtime.cancel_requested_)
+    if (runtime.session.cancel_requested)
       throw std::runtime_error("规划已取消");
     moveit_task_constructor_msgs::msg::Solution serialized;
-    if (!common_.serializeExecutable(*candidate, serialized, rejected))
+    if (!solver_.serializeExecutable(*candidate, serialized, rejected))
       continue;
     ExecutionPlan result;
     result.kind = TaskKind::Place;
     result.preview.model_id = main.task->getRobotModel()->getName();
-    common_.appendExecutionStages(result, main, *candidate);
-    common_.appendPreview(result, serialized);
+    solver_.appendExecutionStages(result, main, *candidate);
+    solver_.appendPreview(result, serialized);
     result.policy = makeExecution(runtime, settings.object_id);
     result.tasks.push_back(std::move(main.task));
     return result;

@@ -2,7 +2,7 @@
 #include "engineer_mtc/exchange/execution.hpp"
 #include "engineer_mtc/node/parameters.hpp"
 #include "engineer_mtc/node/mtc_feedback.hpp"
-#include "engineer_mtc/node/task_planner.hpp"
+#include "engineer_mtc/shared/mtc_solver.hpp"
 #include <moveit/planning_scene/planning_scene.h>
 #include <moveit/task_constructor/storage.h>
 #include <limits>
@@ -65,7 +65,7 @@ ExecutionPlan ExchangePlanner::plan()
   main.task->init();
   constexpr size_t max_task_solutions = 20;
   feedback_.setStatus(Status::PLANNING, 0, "兑矿：正在规划预抓取 Task");
-  if (!common_.solve(*main.task, max_task_solutions) || main.task->solutions().empty())
+  if (!solver_.solve(*main.task, max_task_solutions) || main.task->solutions().empty())
   {
     std::ostringstream reason;
     main.task->explainFailure(reason);
@@ -81,11 +81,11 @@ ExecutionPlan ExchangePlanner::plan()
   // 同 pick：逐个预抓取候选尝试后续 Task，只有两段完整解才参加总代价比较。
   for (const auto &candidate : main.task->solutions())
   {
-    if (runtime_.cancel_requested_)
+    if (runtime_.session.cancel_requested)
       throw std::runtime_error("规划已取消");
     ++candidate_index;
     moveit_task_constructor_msgs::msg::Solution candidate_message;
-    if (!common_.serializeExecutable(*candidate, candidate_message, rejected))
+    if (!solver_.serializeExecutable(*candidate, candidate_message, rejected))
       continue;
     feedback_.setStatus(Status::PLANNING, 0,
                         "兑矿前进夹紧候选 " + std::to_string(candidate_index) + "/" +
@@ -93,7 +93,7 @@ ExecutionPlan ExchangePlanner::plan()
     auto grasp =
         createGraspTask(node_.shared_from_this(), settings, targets, candidate->end()->scene());
     grasp.task->init();
-    if (!common_.solve(*grasp.task, max_task_solutions) || grasp.task->solutions().empty())
+    if (!solver_.solve(*grasp.task, max_task_solutions) || grasp.task->solutions().empty())
     {
       std::ostringstream reason;
       grasp.task->explainFailure(reason);
@@ -103,7 +103,7 @@ ExecutionPlan ExchangePlanner::plan()
     for (const auto &grasp_candidate : grasp.task->solutions())
     {
       moveit_task_constructor_msgs::msg::Solution grasp_message;
-      if (!common_.serializeExecutable(*grasp_candidate, grasp_message, rejected))
+      if (!solver_.serializeExecutable(*grasp_candidate, grasp_message, rejected))
         continue;
       const double cost = candidate->cost() + grasp_candidate->cost();
       if (cost < selected_cost)
@@ -118,7 +118,7 @@ ExecutionPlan ExchangePlanner::plan()
       break;
     }
   }
-  if (runtime_.cancel_requested_)
+  if (runtime_.session.cancel_requested)
     throw std::runtime_error("规划已取消");
   if (!selected)
     throw std::runtime_error("兑矿候选解均不可执行：" + rejected);
@@ -127,10 +127,10 @@ ExecutionPlan ExchangePlanner::plan()
   result.kind = TaskKind::Exchange;
   result.required_mode = 3;
   result.preview.model_id = main.task->getRobotModel()->getName();
-  common_.appendExecutionStages(result, main, *selected);
-  common_.appendExecutionStages(result, selected_grasp_task, *selected_grasp);
-  common_.appendPreview(result, serialized);
-  common_.appendPreview(result, serialized_grasp);
+  solver_.appendExecutionStages(result, main, *selected);
+  solver_.appendExecutionStages(result, selected_grasp_task, *selected_grasp);
+  solver_.appendPreview(result, serialized);
+  solver_.appendPreview(result, serialized_grasp);
   result.policy = makeExecution(runtime_);
   result.tasks.push_back(std::move(main.task));
   result.tasks.push_back(std::move(selected_grasp_task.task));

@@ -22,7 +22,7 @@ vision：启动共享 D435／Bridge／录像，以及 vision_nodes 的 YOLO 和 
 vision_pcl：保留为 vision 的兼容别名；各节点加载各自包内的 config。
 pose：启动已有 D435、pose_detector、pnp_solver、Bridge 和录像，输出科技核心位姿，不启动运动控制。
       start_detector 控制检测与 PnP 两个节点；start_icp 在此模式不使用。
-      debug=false 仍沿用既有取矿比赛启动组合；兑矿定位使用 debug=true mode=pose。
+      debug=false 根据串口 mode 启停取矿或兑矿视觉；独立兑矿调试使用 debug=true mode=pose。
 Foxglove 连接 ws://127.0.0.1:8765，查看视觉图像和点云。
 各包 launch 独立加载默认 YAML，配置路径参数仅用于显式覆盖；Ctrl+C 统一退出。
 录像为旁路进程，异常退出不停止主链路；主链路结束时仍统一关闭录像。
@@ -204,7 +204,9 @@ if [[ "$mode" == vision || "$debug" == false ]]; then
   if [[ "$start_camera" == true ]]; then
     start_launch camera_driver camera_driver.launch.py "${camera_arguments[@]}"
   fi
-  if [[ "$start_detector" == true ]]; then
+  if [[ "$debug" == false ]]; then
+    start_launch vision_manager supervisor.launch.py
+  elif [[ "$start_detector" == true ]]; then
     start_launch yolo_detector yolo_detector.launch.py "${detector_arguments[@]}"
     if [[ "$start_icp" == true ]]; then
       start_launch model_cloud_publisher model_cloud_publisher.launch.py "${model_arguments[@]}"

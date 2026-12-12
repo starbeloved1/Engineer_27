@@ -34,6 +34,8 @@ public:
                                                    size_t required,
                                                    double latest_max_age = -1) const;
 
+  size_t size() const { return samples_.size(); }
+
 private:
   /// 将 ROS 时间戳转换为秒。
   static double seconds(const builtin_interfaces::msg::Time &stamp);

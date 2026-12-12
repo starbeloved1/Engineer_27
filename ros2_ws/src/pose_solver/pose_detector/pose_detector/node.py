@@ -14,6 +14,7 @@ from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import CompressedImage, Image
 
+from vision_manager import TargetSession
 from .detector import CLASS_INDICES, CLASS_NAMES, KEYPOINT_NAMES, PoseDetector
 
 
@@ -48,6 +49,8 @@ class PoseDetectorNode(Node):
             model_path, device=parameter('device', 'gpu'),
             confidence=float(parameter('conf_thres', 0.7)),
             iou=float(parameter('iou_thres', 0.45)), imgsz=int(parameter('imgsz', 640)))
+        self.clear_lock()
+        self.session = TargetSession(self, self.clear_lock)
         self.bridge = CvBridge()
         self.last_header, self.last_stamp = None, None
         self.last_shape = (0, 0)
@@ -77,9 +80,42 @@ class PoseDetectorNode(Node):
         message.image_width, message.image_height = self.last_shape
         message.valid, message.message = valid, detail
         message.processing_ms = elapsed * 1000
+        message.token = self.session.token if self.roi else 0
         message.detections = detections
         self.detection_pub.publish(message)
         self.invalidated = not valid
+
+    def clear_lock(self):
+        self.roi = None
+        self.lock_geometry = None
+
+    def detect_target(self, image, header):
+        geometry = (image.shape[:2], header.frame_id)
+        if self.roi:
+            if geometry != self.lock_geometry:
+                raise ValueError('锁框后图像尺寸或坐标系改变')
+            x, y, right, bottom = self.roi
+            detections = self.detector.detect(image[y:bottom, x:right])
+            for detection in detections:
+                a, b, c, d = detection.bbox
+                detection.bbox = [a+x, b+y, c+x, d+y]
+                for point in detection.keypoints:
+                    point.x += x
+                    point.y += y
+            return detections
+
+        detections = self.detector.detect(image)
+        if self.session.eligible(header) and detections:
+            # 单核心的柱和外壳必须一起保留。固定搜索区域，仍逐帧计算关键点和配对框。
+            boxes = np.asarray([d.bbox for d in detections])
+            lo, hi = boxes[:, :2].min(axis=0), boxes[:, 2:].max(axis=0)
+            margin = (hi - lo) * 0.15
+            x, y = np.maximum(0, np.floor(lo - margin)).astype(int)
+            right, bottom = np.minimum(image.shape[1::-1], np.ceil(hi + margin)).astype(int)
+            if right > x and bottom > y:
+                self.roi = (x, y, right, bottom)
+                self.lock_geometry = geometry
+        return detections
 
     def on_image(self, message):
         self.last_header = deepcopy(message.header)
@@ -101,7 +137,7 @@ class PoseDetectorNode(Node):
         started = time.monotonic()
         try:
             image = self.bridge.imgmsg_to_cv2(message, desired_encoding='bgr8')
-            detections = self.detector.detect(image)
+            detections = self.detect_target(image, message.header)
             if not -0.1 <= self.age(message.header) <= self.max_age:
                 self.publish(message.header, [], False, '推理结束时图像已过期')
                 return
@@ -130,6 +166,9 @@ class PoseDetectorNode(Node):
         if not (self.image_pub.get_subscription_count() or self.compressed_pub.get_subscription_count()):
             return
         output = image.copy()
+        if self.roi:
+            x, y, right, bottom = self.roi
+            cv2.rectangle(output, (x, y), (right-1, bottom-1), (255, 200, 0), 2)
         for detection in detections:
             color = (0, 220, 0) if detection.class_id == 0 else (0, 180, 255)
             x1, y1, x2, y2 = np.rint(detection.bbox).astype(int)

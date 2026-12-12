@@ -10,11 +10,11 @@ namespace engineer_mtc::pick
 struct Settings
 {
   MotionSettings motion;
-  Eigen::Isometry3d object_to_tcp;
+  Eigen::Isometry3d object_to_tcp; // URDF energy_link 到抓取 TCP 的变换。
   Eigen::Vector3d approach_axis;
   double pregrasp_distance;
   unsigned int max_ik_solutions;
-  Eigen::Vector3d extraction_axis;
+  Eigen::Vector3d extraction_axis; // URDF energy_link 中的拔矿方向。
   double extraction_distance;
   std::string object_id;
   std::vector<std::string> touch_links;

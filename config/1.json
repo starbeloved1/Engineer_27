@@ -9,6 +9,8 @@
   "parameters": {
     "engineer_mtc": {
       "execution": {
+        "automatic": false,
+        "target_wait_timeout": 3.0,
         "mode": "step"
       }
     },
@@ -25,7 +27,6 @@
     },
     "yolo_detector": {
       "use_manual_roi": false,
-      "auto_lock_detection": true,
       "conf_thres": 0.7,
       "iou_thres": 0.45,
       "device": "gpu",

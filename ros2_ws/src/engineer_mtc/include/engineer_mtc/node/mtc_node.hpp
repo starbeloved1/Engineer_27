@@ -7,6 +7,7 @@ class MtcFeedback;
 class TaskExecutor;
 class TargetProcessor;
 class TaskPlanner;
+class TaskManager;
 
 /// ROS 参数、通信注册、组件装配与生命周期。
 class MtcNode : public rclcpp::Node
@@ -27,5 +28,6 @@ private:
   std::unique_ptr<TaskExecutor> executor_;
   std::unique_ptr<TargetProcessor> target_;
   std::unique_ptr<TaskPlanner> planner_;
+  std::unique_ptr<TaskManager> task_manager_;
 };
 } // namespace engineer_mtc
