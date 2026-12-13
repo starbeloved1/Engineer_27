@@ -24,8 +24,11 @@ engineer_mtc:
       hardware_status_timeout: 0.2 # s，执行须有新鲜硬件状态
 
     pick:
+      multi_target: false # mode 2 多矿，手动可预览，执行需存矿协议
+      pick_order: [1, 2, 4] # 初始画面顶部为 0，顺时针
+      storage_timeout: 10.0 # s，包含交还控制器
       pose_topic: /vision/icp/object_poses # 物体原点／轴向为 URDF energy_link，header 指定表达参考系
-      target_index: 0
+      target_index: 0 # 锁定的原始检测框编号
       target_average_samples: 5 # 最近连续有效位姿取平均
       target_average_max_age: 5.0
       max_target_age: 1.5 # 最新视觉观测有效期，s
@@ -34,6 +37,7 @@ engineer_mtc:
       planning_time: 5.0 # s，规划预算
       planning_attempts: 10 # OMPL 规划尝试次数
       max_ik_solutions: 20 # 预抓取 IK 候选解上限
+      max_task_solutions: 20 # 每次 Task.plan() 的完整解数量上限
       cartesian_step: 0.005 # m，直线插值步长
       object_to_tcp_xyz: [0.0, 0.0, 0.0] # m，抓取视觉输出的物体原点
       object_to_tcp_rpy: [0.0, 0.0, 0.0] # rad，TCP 与物体坐标系同向
@@ -50,6 +54,7 @@ engineer_mtc:
       planning_time: 5.0
       planning_attempts: 10
       max_ik_solutions: 10 # 存矿 IK 候选解上限
+      max_task_solutions: 8 # 每次 Task.plan() 的完整解数量上限，1～64
       cartesian_step: 0.005
       approach_axis: [1.0, 0.0, 0.0] # TCP 坐标系下的退爪参考方向
       touch_links: [link_6]
@@ -70,6 +75,7 @@ engineer_mtc:
       planning_time: 5.0
       planning_attempts: 10
       max_ik_solutions: 20
+      max_task_solutions: 20 # 每次 Task.plan() 的完整解数量上限，1～64
       cartesian_step: 0.005
       object_to_tcp_xyz: [0.0, 0.0, 0.10] # 沿目标自身 +Z 偏移
       object_to_tcp_rpy: [0.0, 0.0, 0.0]

@@ -26,6 +26,7 @@ Settings readSettings(rclcpp::Node &node, const RobotSettings &robot, const std:
   settings.approach_axis = axis(node, "pick.approach_axis", {1, 0, 0});
   settings.pregrasp_distance = positive(node, "pick.pregrasp_distance", .07);
   settings.max_ik_solutions = count(node, "pick.max_ik_solutions", 20);
+  settings.max_task_solutions = count(node, "pick.max_task_solutions", 20);
   settings.extraction_axis = axis(node, "pick.extraction_axis", {0., 0., -1.});
   settings.extraction_distance = positive(node, "pick.extraction_distance", .10);
   settings.object_id = object_id;
@@ -50,7 +51,7 @@ TargetSettings readTargetSettings(rclcpp::Node &node)
   return settings;
 }
 
-ExecutionPlan PickPlanner::plan(bool manual)
+ExecutionPlan PickPlanner::plan(bool manual, const geometry_msgs::msg::PoseStamped *fixed)
 {
   using Status = engineer_msg::msg::TaskStatus;
   const auto settings = readSettings(node_, runtime_.robot_, runtime_.energy_->objectId());
@@ -58,7 +59,8 @@ ExecutionPlan PickPlanner::plan(bool manual)
     throw std::runtime_error("矿仍附着，不能用新目标覆盖；先处理当前持物状态");
   if (runtime_.contact_state_needs_review_)
     throw std::runtime_error("上次接触动作中断，请先确认矿和场景状态");
-  const auto target = target_.selectTarget(manual);
+  if (fixed) target_.checkFreshJoints();
+  const auto target = fixed ? *fixed : target_.selectTarget(manual);
   std::optional<GraspTargets> pick_targets = computeGraspTargets(
       target_.targetInBase(target), settings.object_to_tcp, settings.motion.robot.tip_to_tcp,
       settings.approach_axis, settings.pregrasp_distance);
@@ -81,9 +83,8 @@ ExecutionPlan PickPlanner::plan(bool manual)
   const CollisionMatrix baseline(runtime_.energy_->collisionMatrix());
   auto main = createPregraspTask(node_.shared_from_this(), settings, targets, baseline);
   main.task->init();
-  constexpr size_t max_task_solutions = 20;
   feedback_.setStatus(Status::PLANNING, 0, "外部取矿：正在规划主任务");
-  if (!solver_.solve(*main.task, max_task_solutions) || main.task->solutions().empty())
+  if (!solver_.solve(*main.task, settings.max_task_solutions) || main.task->solutions().empty())
   {
     if (const auto *ik = main.task->findChild("stage_1: pregrasp/pregrasp IK"))
       for (const auto &candidate : ik->solutions())
@@ -126,7 +127,7 @@ ExecutionPlan PickPlanner::plan(bool manual)
                                    candidate->end()->scene());
     tail.task->init();
     RCLCPP_INFO(node_.get_logger(), "候选 %zu：开始抓取和拔出规划", candidate_index);
-    if (!solver_.solve(*tail.task, max_task_solutions) || tail.task->solutions().empty())
+    if (!solver_.solve(*tail.task, settings.max_task_solutions) || tail.task->solutions().empty())
     {
       std::ostringstream reason;
       tail.task->explainFailure(reason);

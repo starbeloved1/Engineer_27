@@ -86,6 +86,23 @@ bool EnergyScene::removePreview()
 }
 
 // 查询矿和机械臂的附着情况
+void EnergyScene::releaseStored(const std::string &tip)
+{
+  std::lock_guard<std::mutex> lock(mutex_);
+  const auto &id = model_.id;
+  auto objects = scene_.getAttachedObjects({id});
+  if (!objects.count(id) || objects.at(id).link_name != tip)
+    throw std::runtime_error("存矿完成时末端附着对象不匹配");
+  moveit_msgs::msg::AttachedCollisionObject attached;
+  attached.link_name = tip;
+  attached.object.id = id;
+  attached.object.operation = moveit_msgs::msg::CollisionObject::REMOVE;
+  if (!scene_.applyAttachedCollisionObject(attached) ||
+      !scene_.applyCollisionObject(attached.object) ||
+      !scene_.getAttachedObjects({id}).empty() || !scene_.getObjects({id}).empty())
+    throw std::runtime_error("存矿后未能清除活动矿");
+}
+
 bool EnergyScene::attached()
 {
   std::lock_guard<std::mutex> lock(mutex_);

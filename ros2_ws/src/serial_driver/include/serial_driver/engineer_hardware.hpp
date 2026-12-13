@@ -2,6 +2,7 @@
 #include "serial_driver/protocol.hpp"
 #include "serial_driver/serial_port.hpp"
 #include <atomic>
+#include <engineer_msg/msg/storage_request.hpp>
 #include <chrono>
 #include <condition_variable>
 #include <hardware_interface/system_interface.hpp>
@@ -51,6 +52,20 @@ private:
   JointValues target_{};
   bool mock_ = true, active_ = false, received_ = false, faulted_ = false, require_stop_ = false;
   unsigned claimed_ = 0;
+  using Request = engineer_msg::msg::StorageRequest;
+  using Status = engineer_msg::msg::HardwareStatus;
+  void storageRequest(const Request &request);
+  void updateStorageLocked();
+  rclcpp::Subscription<Request>::SharedPtr storage_sub_;
+  enum class Handoff { Idle, Releasing, Requested, Acknowledged, Clearing };
+  Handoff handoff_ = Handoff::Idle;
+  uint8_t storageSignalLocked();
+  Request storage_;
+  uint8_t storage_state_ = Status::STORAGE_IDLE;
+  double storage_seconds_ = .8;
+  int fail_round_ = 0;
+  Clock::time_point storage_begin_{};
+  JointValues storage_from_{}, storage_end_[2]{};
   std::atomic<uint8_t> mock_mode_{2};
   double receive_timeout_ = .1, startup_timeout_ = 3., tx_rate_ = 20., feedback_rate_ = 50.;
   int baud_ = 115200;

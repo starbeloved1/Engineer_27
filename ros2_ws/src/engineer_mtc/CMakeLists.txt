@@ -29,6 +29,7 @@ ament_target_dependencies(grasp_geometry PUBLIC geometry_msgs)
 add_library(engineer_mtc_core STATIC
   src/node/mtc_node.cpp
   src/node/task_manager.cpp
+  src/multi_pick/workflow.cpp
   src/shared/vision_target_buffer.cpp
   src/pick/planner.cpp
   src/pick/execution.cpp

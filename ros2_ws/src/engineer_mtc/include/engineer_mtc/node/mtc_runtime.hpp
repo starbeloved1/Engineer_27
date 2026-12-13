@@ -89,7 +89,7 @@ struct MtcRuntime
   rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr object_pub_, grasp_pub_,
       pregrasp_pub_;
   rclcpp::Publisher<moveit_msgs::msg::DisplayTrajectory>::SharedPtr display_pub_;
-  rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr preview_pub_;
+  rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr preview_pub_, layout_pub_;
   rclcpp::Publisher<Status>::SharedPtr status_pub_;
   rclcpp::Publisher<std_msgs::msg::UInt8>::SharedPtr stage_pub_;
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr gripper_pub_;

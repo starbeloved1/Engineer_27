@@ -17,7 +17,7 @@ public:
   }
 
   /// 保留取矿候选与尾段总代价选解，以及存车规划流程。
-  ExecutionPlan plan(PlanRequest request);
+  ExecutionPlan plan(PlanRequest request, const geometry_msgs::msg::PoseStamped *fixed = nullptr);
 
 private:
   rclcpp::Node &node_;

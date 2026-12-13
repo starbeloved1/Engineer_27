@@ -104,6 +104,39 @@ void MtcFeedback::publishTargets(const GraspTargets &targets,
   runtime_.pregrasp_pub_->publish(m);
 }
 
+void MtcFeedback::clearLayout()
+{
+  auto clear = marker(runtime_.robot_.base_frame, 0, Marker::ARROW);
+  clear.action = Marker::DELETEALL;
+  visualization_msgs::msg::MarkerArray display;
+  display.markers.push_back(clear);
+  runtime_.layout_pub_->publish(display);
+}
+
+void MtcFeedback::publishLayout(const engineer_msg::msg::MineralLayout &layout)
+{
+  visualization_msgs::msg::MarkerArray display;
+  const auto &frame = layout.header.frame_id;
+  auto center = poseTransform(layout.station_pose);
+  display.markers.push_back(axes(frame, 0, center));
+  for (int i=0;i<6;++i)
+  {
+    const auto pose = poseTransform(layout.poses[i]);
+    auto arrow = marker(frame, 1+i, Marker::ARROW);
+    arrow.points = {point(pose.translation()), point(pose.translation()+.06*pose.linear().col(2))};
+    arrow.scale.x = .009;
+    arrow.scale.y = .019;
+    arrow.scale.z = .022;
+    arrow.color.g = layout.observed[i] ? 1.f : .5f;
+    arrow.color.r = layout.observed[i] ? .1f : 1.f;
+    auto text = label(frame,7+i,pose.translation(),std::to_string(i).c_str());
+    text.color = arrow.color;
+    display.markers.push_back(arrow);
+    display.markers.push_back(text);
+  }
+  runtime_.layout_pub_->publish(display);
+}
+
 void MtcFeedback::publishPreview(const Eigen::Isometry3d &start, const Eigen::Isometry3d &end,
                                  TaskKind kind)
 {

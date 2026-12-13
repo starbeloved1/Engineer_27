@@ -23,7 +23,7 @@
       "video": false
     },
     "icp_registration": {
-      "use_hexagon_prior": true
+      "hexagon_nominal_radius": 0.0
     },
     "yolo_detector": {
       "use_manual_roi": false,

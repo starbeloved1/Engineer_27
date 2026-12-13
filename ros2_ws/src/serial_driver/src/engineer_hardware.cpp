@@ -62,7 +62,25 @@ Callback EngineerHardware::on_init(const hardware_interface::HardwareInfo &info)
       if (!std::isfinite(v) || v <= 0) throw std::invalid_argument("超时及频率须为有限正数");
     if (tx_rate_ > 100 || feedback_rate_ > 100 || receive_timeout_ < .02)
       throw std::invalid_argument("收发频率不得超过 100Hz，接收超时不得低于 20ms");
-    if (mock_) validatePositions(initial_);
+    if (mock_)
+    {
+      validatePositions(initial_);
+      storage_seconds_ = std::stod(parameter("mock_storage_seconds", "0.8"));
+      fail_round_ = std::stoi(parameter("mock_storage_fail_round", "0"));
+      if (!std::isfinite(storage_seconds_) || storage_seconds_ <= 0 || fail_round_ < 0 || fail_round_ > 2)
+        throw std::invalid_argument("模拟存矿参数无效");
+      for (int i=0; i<2; ++i)
+      {
+        auto value = parameter(i ? "mock_storage_second" : "mock_storage_first", "[0,0,0,0,0,0]");
+        for (char &c : value) if (c == '[' || c == ']' || c == ',') c = ' ';
+        std::istringstream input(value);
+        for (size_t j=0; j<kArmJoints; ++j)
+          if (!(input >> storage_end_[i][j])) throw std::invalid_argument("模拟存矿须给出六个关节角");
+        if (!(input >> std::ws).eof()) throw std::invalid_argument("模拟存矿关节角过多");
+        storage_end_[i][6] = kGripperOpen;
+        validatePositions(storage_end_[i]);
+      }
+    }
     position_.fill(std::numeric_limits<double>::quiet_NaN());
     velocity_.fill(0.);
     command_ = position_;
@@ -70,10 +88,14 @@ Callback EngineerHardware::on_init(const hardware_interface::HardwareInfo &info)
     const auto qos = rclcpp::QoS(1).reliable().transient_local();
     status_pub_ = node_->create_publisher<engineer_msg::msg::HardwareStatus>("/serial_driver/status", qos);
     mode_pub_ = node_->create_publisher<std_msgs::msg::UInt8>("/serial_driver/mode", qos);
+    storage_sub_ = node_->create_subscription<Request>("/serial_driver/storage_request", 10,
+          [this](Request::ConstSharedPtr m) { storageRequest(*m); });
     if (mock_)
+    {
       mock_sub_ = node_->create_subscription<std_msgs::msg::UInt8>(
           "/serial_driver/mock_mode", rclcpp::QoS(1).reliable(),
           [this](std_msgs::msg::UInt8::ConstSharedPtr m) { mock_mode_ = m->data; });
+    }
     return Callback::SUCCESS;
   }
   catch (const std::exception &e)
@@ -198,6 +220,9 @@ Callback EngineerHardware::on_configure(const rclcpp_lifecycle::State &)
       feedback_ = Feedback();
       feedback_.position = initial_;
       target_ = initial_;
+      storage_state_ = Status::STORAGE_IDLE;
+      storage_ = Request{};
+      handoff_ = Handoff::Idle;
       if (mock_)
       {
         mock_feedback_ = Feedback();
@@ -217,7 +242,7 @@ Callback EngineerHardware::on_configure(const rclcpp_lifecycle::State &)
       transmit_worker_ = std::thread(&EngineerHardware::transmitLoop, this);
     }
     status_worker_ = std::thread(&EngineerHardware::statusLoop, this);
-    RCLCPP_INFO(node_->get_logger(), "硬件=%s port=%s baud=%d",
+    RCLCPP_INFO(node_->get_logger(), "硬件=%s port=%s baud=%d 协议=V0.2 (18/32)",
                 mock_ ? "mock" : "serial", device.c_str(), baud_);
     return Callback::SUCCESS;
   }
@@ -299,7 +324,7 @@ bool EngineerHardware::freshLocked() const
 bool EngineerHardware::enabledLocked() const
 {
   return active_ && freshLocked() && isAutomaticMode(feedback_.mode) && !(feedback_.grip_state & 6) &&
-         claimed_ == kAllJoints && !require_stop_;
+         claimed_ == kAllJoints && !require_stop_ && storage_state_ != Status::STORING;
 }
 unsigned EngineerHardware::interfaceMask(const std::vector<std::string> &names) const
 {
@@ -313,7 +338,7 @@ Result EngineerHardware::prepare_command_mode_switch(const std::vector<std::stri
 {
   std::lock_guard<std::mutex> lock(mutex_);
   const unsigned starting = interfaceMask(start), remaining = claimed_ & ~interfaceMask(stop);
-  if (starting && (!active_ || !freshLocked() || !isAutomaticMode(feedback_.mode) ||
+  if (starting && (storage_state_ == Status::STORING || !active_ || !freshLocked() || !isAutomaticMode(feedback_.mode) ||
                    (feedback_.grip_state & 6) || (require_stop_ && remaining))) return Result::ERROR;
   return Result::OK;
 }
@@ -326,7 +351,7 @@ Result EngineerHardware::perform_command_mode_switch(const std::vector<std::stri
   const unsigned starting = interfaceMask(start);
   if (starting)
   {
-    if (!active_ || !freshLocked() || !isAutomaticMode(feedback_.mode) || (feedback_.grip_state & 6) || require_stop_)
+    if (storage_state_ == Status::STORING || !active_ || !freshLocked() || !isAutomaticMode(feedback_.mode) || (feedback_.grip_state & 6) || require_stop_)
       return Result::ERROR;
     for (size_t i = 0; i < kJoints; ++i)
       if (starting & (1u << i)) command_[i] = feedback_.position[i];
@@ -336,6 +361,86 @@ Result EngineerHardware::perform_command_mode_switch(const std::vector<std::stri
   }
   return Result::OK;
 }
+// 存矿请求只在本地用任务和采集代次去重。线上按轮次握手，先释放控制器。
+void EngineerHardware::storageRequest(const Request &r)
+{
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (!r.session || !r.task_id || r.round < 1 || r.round > kMaxRound) return;
+  const bool same = r.session == storage_.session && r.task_id == storage_.task_id;
+  if (r.cancel)
+  {
+    if (same && r.round == storage_.round && storage_state_ == Status::STORING)
+    {
+      if (!mock_ && handoff_ != Handoff::Releasing)
+        failLocked("存矿交接已发出但未确认结束，停止输出，需核实下位机状态后重启");
+      storage_state_ = Status::STORAGE_CANCELED;
+      handoff_ = Handoff::Idle;
+      mock_feedback_.store_done = 0;
+    }
+    return;
+  }
+  if (!enabledLocked() || feedback_.mode != 2 || feedback_.store_done) return;
+  if (r.round == 1 ? r.session <= storage_.session :
+      (!same || storage_.round != 1 || storage_state_ != Status::STORED)) return;
+  storage_ = r;
+  storage_state_ = Status::STORING;
+  handoff_ = Handoff::Releasing;
+  storage_begin_ = {};
+  storage_from_ = feedback_.position;
+}
+
+// 只有释放全部关节后才发送握手帧。请求保持到收到同轮完成，再发零等待 MCU 清零。
+uint8_t EngineerHardware::storageSignalLocked()
+{
+  if (handoff_ == Handoff::Releasing) handoff_ = Handoff::Requested;
+  if (handoff_ == Handoff::Acknowledged) handoff_ = Handoff::Clearing;
+  return handoff_ == Handoff::Requested ? storage_.round : 0;
+}
+
+void EngineerHardware::updateStorageLocked()
+{
+  if (storage_state_ != Status::STORING) return;
+  if (mock_feedback_.mode != 2 || !active_ || faulted_)
+  {
+    storage_state_ = Status::STORAGE_CANCELED;
+    handoff_ = Handoff::Idle;
+    mock_feedback_.store_done = 0;
+    return;
+  }
+  if (claimed_) return;
+  uint8_t round = 0;
+  JointValues ignored{};
+  if (!decodeCommand(encodeCommand(feedback_.position, storageSignalLocked()), ignored, round))
+    throw std::runtime_error("模拟 MCU 拒绝存矿帧");
+  if (!round)
+  {
+    mock_feedback_.store_done = 0;
+    return;
+  }
+  const auto now = Clock::now();
+  if (storage_begin_ == Clock::time_point{}) storage_begin_ = now;
+  const double t = std::min(1., std::chrono::duration<double>(now - storage_begin_).count()/storage_seconds_);
+  if (fail_round_ == round)
+  {
+    if (t >= 1.)
+    {
+      storage_state_ = Status::STORAGE_FAILED;
+      handoff_ = Handoff::Idle;
+    }
+    return;
+  }
+  const auto &end = storage_end_[round-1];
+  for (size_t i=0;i<kArmJoints;++i)
+    mock_feedback_.position[i] = storage_from_[i] + t*(end[i]-storage_from_[i]);
+  if (t >= 1.)
+  {
+    mock_feedback_.position = end;
+    mock_feedback_.grip = encodeCommand(end)[14];
+    mock_feedback_.store_done = round;
+  }
+  command_ = target_ = mock_feedback_.position;
+}
+
 Result EngineerHardware::read(const rclcpp::Time &, const rclcpp::Duration &)
 {
   std::lock_guard<std::mutex> lock(mutex_);
@@ -347,6 +452,7 @@ Result EngineerHardware::read(const rclcpp::Time &, const rclcpp::Duration &)
     try
     {
       mock_feedback_.mode = mock_mode_.load();
+      updateStorageLocked();
       const auto frame = encodeFeedback(mock_feedback_);
       receiveBytesLocked(frame.data(), frame.size());
     }
@@ -384,7 +490,8 @@ Result EngineerHardware::write(const rclcpp::Time &, const rclcpp::Duration &)
     {
       // 虚拟 MCU 在 write() 采纳目标，下一次 read() 返回量化后的实际状态。
       JointValues actual{};
-      if (!decodeCommand(frame.data(), actual))
+      uint8_t round = 0;
+      if (!decodeCommand(frame, actual, round) || round)
         throw std::runtime_error("模拟 MCU 拒绝无效控制帧");
       mock_feedback_.position = actual;
       mock_feedback_.grip = frame[14];
@@ -419,6 +526,25 @@ void EngineerHardware::acceptFeedbackLocked(const Feedback &f)
     require_stop_ = claimed_ != 0;
     target_ = f.position; target_epoch_ = 0;
   }
+  if (storage_state_ == Status::STORING)
+  {
+    if (f.mode != 2 || (f.grip_state & 6))
+    {
+      storage_state_ = Status::STORAGE_FAILED;
+      if (!mock_ && handoff_ != Handoff::Releasing)
+        failLocked("存矿期间模式或夹爪状态异常，控制权未确认交还");
+      handoff_ = Handoff::Idle;
+    }
+    else if (handoff_ == Handoff::Requested && f.store_done == storage_.round)
+      handoff_ = Handoff::Acknowledged;
+    else if (handoff_ == Handoff::Clearing && !f.store_done)
+    {
+      storage_state_ = Status::STORED;
+      handoff_ = Handoff::Idle;
+      target_ = f.position;
+      target_epoch_ = 0; // 控制器从最新反馈重新接管后才能发送普通目标。
+    }
+  }
   feedback_ = f;
   feedback_stamp_ = node_->now();
   last_rx_ = Clock::now();
@@ -437,6 +563,12 @@ void EngineerHardware::publishStatus(bool &fault_reported)
     status.mode = received_ ? feedback_.mode : 0;
     status.gripper_position = feedback_.grip; status.gripper_state = feedback_.grip_state;
     status.control_epoch = epoch_;
+    status.storage_task_id = storage_.task_id;
+    status.storage_session = storage_.session;
+    status.storage_round = storage_.round;
+    status.storage_state = storage_state_;
+    status.pick_done = handoff_ == Handoff::Requested ? storage_.round : 0;
+    status.store_done = feedback_.store_done;
     status.rx_frames = rx_frames_; status.tx_frames = tx_frames_;
     status.rejected_frames = rejected_frames_; status.error = error_;
   }
@@ -484,8 +616,12 @@ void EngineerHardware::transmitLoop()
       bool send;
       {
         std::lock_guard<std::mutex> lock(mutex_);
-        send = running_ && enabledLocked() && target_epoch_ == epoch_;
-        if (send) frame = encodeCommand(target_);
+        const bool storage = storage_state_ == Status::STORING && !claimed_ &&
+            active_ && freshLocked() && feedback_.mode == 2 && !(feedback_.grip_state & 6);
+        send = running_ && (storage || (enabledLocked() && target_epoch_ == epoch_));
+        if (send)
+          frame = storage ? encodeCommand(feedback_.position, storageSignalLocked())
+                          : encodeCommand(target_);
       }
       if (send)
       {

@@ -16,3 +16,16 @@ uint64 rx_frames
 uint64 tx_frames
 uint64 rejected_frames
 string error
+
+uint8 STORAGE_IDLE=0
+uint8 STORING=1
+uint8 STORED=2
+uint8 STORAGE_FAILED=3
+uint8 STORAGE_CANCELED=4
+uint64 storage_task_id
+uint64 storage_session
+uint8 storage_round
+uint8 storage_state
+# V0.2 交接轮次，0 空闲或清零，1/2 表示两次存矿。
+uint8 pick_done
+uint8 store_done

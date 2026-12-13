@@ -13,3 +13,9 @@ joint_max_degrees: [180.0, 180.0, 180.0, 180.0, 180.0, 180.0]
 # 模拟相关参数
 mock_mode: 2 # 1 手动；2 自动取矿；3 自动兑矿
 mock_initial_positions: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] # 六轴 rad + 夹爪虚拟关节
+
+# 模拟 MCU 从拔离位插值到存矿结束关节角，夹爪最终打开。仅用于控制交接测试。
+mock_storage_seconds: 0.8
+mock_storage_first: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+mock_storage_second: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+mock_storage_fail_round: 0 # 0 正常，1/2 对应轮次失败

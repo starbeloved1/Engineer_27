@@ -32,7 +32,7 @@ ros2_ws/src/
 
 MTC 综合任务状态发布到 `/engineer_mtc/task_status`（`engineer_msg/msg/TaskStatus`），阶段简报发布到 `/engineer_mtc/task_stage`（`std_msgs/msg/UInt8`）；取矿、存矿、兑矿通过 `task_type` 区分。
 
-本次扩展了 `TaskStatus` 和 `PoseDetectionArray`，请执行 `./build.sh`，同步重编、重启本机和远程消费者。
+新增 `MineralLayout`、`StorageRequest`，扩展了 `TaskStatus`、`HardwareStatus` 和 `TargetLock`，请执行 `./build.sh`，同步重编、重启本机和远程消费者。
 
 ## 远程 MTC 预览
 
@@ -88,7 +88,7 @@ Jetson 运行 `./run.sh mode:=mtc use_rviz:=false`，Ubuntu 22.04 电脑运行 `
     "video": false
   },
   "icp_registration": {
-    "use_hexagon_prior": true
+    "hexagon_nominal_radius": 0.0
   },
   "yolo_detector": {
     "use_manual_roi": false,
@@ -100,11 +100,13 @@ Jetson 运行 `./run.sh mode:=mtc use_rviz:=false`，Ubuntu 22.04 电脑运行 `
 }
 ```
 
-MTC 参数现按 `robot`（模型、工具及公共运动缩放）、`scene`（矿场景资源）、`execution`（执行）、`pick`（取矿）、`place`（存矿）和 `exchange`（兑矿抓柱）分组。JSON 按相同层级覆盖，例如 `"pick": {"pregrasp_distance": 0.12}`；只覆盖指定字段，组内其他字段保留。ROS 命令行使用点号名称，例如 `-p pick.pregrasp_distance:=0.12`。IK 候选数分别为 `pick.max_ik_solutions`、`place.max_ik_solutions`，OMPL 尝试次数分别为各自的 `planning_attempts`。
+MTC 参数现按 `robot`（模型、工具及公共运动缩放）、`scene`（矿场景资源）、`execution`（执行）、`pick`（取矿）、`place`（存矿）和 `exchange`（兑矿抓柱）分组。JSON 按相同层级覆盖，例如 `"pick": {"pregrasp_distance": 0.12}`；只覆盖指定字段，组内其他字段保留。ROS 命令行使用点号名称，例如 `-p pick.pregrasp_distance:=0.12`。
+
+`pick`、`place` 和 `exchange` 各自配置 `planning_attempts`（OMPL 尝试次数）、`max_ik_solutions`（IK 候选解上限）和 `max_task_solutions`（每次调用 `task.plan(n)` 的完整解数量上限）。`max_task_solutions` 取 1～64 的整数，取矿和兑矿默认 20，存矿默认 8。预抓取和后续动作分别按同一业务的上限求解。
 
 速度与加速度缩放统一在 `robot.velocity_scaling`、`robot.acceleration_scaling` 设置，pick/place/exchange 共用，取值范围为 `(0, 1]`。包内默认分别为 0.2、0.7，演示配置分别为 0.5、0.5。
 
-取矿的物体坐标统一采用矿 URDF 的 `energy_link`：原点在腰部碰撞盒中心，+Z 沿矿轴朝小头。PLY 只用于 ICP 内部配准与后处理，发布前通过 `ply_to_energy_*` 转成 `energy_link`；`/vision/icp/object_poses`、`/vision/icp/raw_object_poses`（约束前结果）和 `object_*` TF 均采用此物体定义。消息 `header.frame_id` 指定其位姿相对哪个参考系表达，视觉默认是 `camera_link`，MTC 再转到基座系；这不会改变物体自身原点或轴向。手动取矿目标、碰撞模型、附着及存矿目标也采用 `energy_link`。当前 `pick.object_to_tcp_xyz/rpy` 全零，TCP 与 `energy_link` 重合、同向；沿 TCP +X 接近，按 `pick.extraction_axis: [0.0, 0.0, -1.0]` 沿矿 -Z 拔出。`robot.tip_to_tcp_*` 仍描述规划末端到实际 TCP 的机械关系，`place.storage_insertion_axis` 仍按基座系表达。
+取矿的物体坐标统一采用矿 URDF 的 `energy_link`：原点在腰部碰撞盒中心，+Z 沿矿轴朝小头。PLY 用于 ICP 配准，在布局拟合及对外发布前通过 `ply_to_energy_*` 转成 `energy_link`；`/vision/icp/object_poses`、`/vision/icp/raw_object_poses`（约束前结果）和 `object_*` TF 均采用此物体定义。消息 `header.frame_id` 指定其位姿相对哪个参考系表达，调试话题默认用 `camera_link`。取矿业务话题 `/vision/icp/object_poses/session` 和 `/vision/icp/object_poses/layout` 在视觉侧按点云采集时刻转到 `base_link`。这不会改变物体自身原点或轴向。手动取矿目标、碰撞模型、附着及存矿目标也采用 `energy_link`。当前 `pick.object_to_tcp_xyz/rpy` 全零，TCP 与 `energy_link` 重合、同向；沿 TCP +X 接近，按 `pick.extraction_axis: [0.0, 0.0, -1.0]` 沿矿 -Z 拔出。`robot.tip_to_tcp_*` 仍描述规划末端到实际 TCP 的机械关系，`place.storage_insertion_axis` 仍按基座系表达。
 
 机器人、场景资源和目标订阅／采样配置在启动时固定；动作参数由对应 planner 每次规划时读取，已生成的计划保留当时的参数。
 
@@ -125,7 +127,7 @@ MTC 参数现按 `robot`（模型、工具及公共运动缩放）、`scene`（�
 | false（默认） | 调用 `plan` 等待规划完成，再调用 `execute`。仅 `execution.mode=step` 时逐阶段调用 `next_stage` |
 | true | 调用一次 `start`，自动锁框、取样、规划并连续执行，忽略 `execution.mode` |
 
-以上服务位于 `/engineer_mtc`，类型为 `std_srvs/srv/Trigger`。两种入口互斥。mode 2 取单矿到拔离并保持附着，mode 3 兑矿到前进夹紧。只有手动流程 mode 2 可调用 `plan_manual` 或 `plan_place`，两个测试入口都跳过视觉准备。自动流程不存矿。
+以上服务位于 `/engineer_mtc`，类型为 `std_srvs/srv/Trigger`。两种入口互斥。mode 2 取单矿到拔离并保持附着，mode 3 兑矿到前进夹紧。只有手动流程 mode 2 可调用 `plan_manual` 或 `plan_place`，两个测试入口都跳过视觉准备。单矿自动流程不存矿。
 
 ```bash
 # 在配置好的 ROS 环境中先订阅进度与终态
@@ -138,7 +140,80 @@ ros2 service call /engineer_mtc/cancel std_srvs/srv/Trigger '{}'
 
 `start` 返回受理结果与 task_id。用该 ID 跟踪 WAITING_TARGET、SAMPLING、PLANNING、EXECUTING 和最终的 SUCCEEDED、FAILED、CANCELED，详情见 message。单次任务失败后不重试。控制模式或代次改变会取消任务。取消请求的返回仅表示已接收，停止结果以任务状态为准。取消不会自动松爪、回位或清除已附着的矿。
 
-空闲时两个检测器各自在所属模式持续实时推理。触发后 MTC 调用当前检测器的 `~/lock_target`，等待新图像产生锁定区域。取矿固定检测框并使用新点云，兑矿固定搜索区域并逐帧更新关键点及 PnP。原有 `PoseArray` 继续发布。MTC 使用在对应 `pose_topic` 后追加 `/session` 的 `VisionFrame`，只采纳本次锁框 token 下的连续有效位姿。默认 5 帧，逐帧按采集时间转换到基座后平均。锁框、滤波预热与采样共享 `execution.target_wait_timeout`（默认 3 秒），规划另计。READY 和分步等待时保留锁框，终态通过 `~/unlock_target` 恢复实时检测。取矿使用 `model/best.pt`，保留原有布局后处理和索引选择。
+空闲时两个检测器各自在所属模式持续实时推理。触发后 MTC 调用当前检测器的 `~/lock_target`，等待新图像产生锁定区域。取矿固定检测框并使用新点云，兑矿固定搜索区域并逐帧更新关键点及 PnP。原有 `PoseArray` 继续发布。MTC 使用在对应 `pose_topic` 后追加 `/session` 的 `VisionFrame`，只采纳本次锁框 token 下的连续有效位姿。单矿默认在 MTC 对 5 帧基座位姿求平均，兑矿保留逐帧转换到基座后平均。锁框、滤波预热与采样共享 `execution.target_wait_timeout`（默认 3 秒），规划另计。READY 和分步等待时保留锁框，终态通过 `~/unlock_target` 恢复实时检测。取矿使用 `model/best.pt`，单矿按 `pick.target_index` 选择原始检测框，不启用六矿约束。
+
+单矿至少检测到 1 个框、多矿至少 3 个框时，固定首个满足条件的整组框及其顺序。锁框期间相机和矿需保持相对静止。两种模式共用 ROI 提取、滤波和配准。仅在同一锁框代次内复用该框最近一次通过验收的 ICP 结果。没有可用初值或初值配准失败时，默认尝试 PCA 主轴正反两个方向，选误差最小的合格解。主轴不明显或两次均失败时回退到原有初始化，`flip_initial_direction` 仅影响回退。
+
+取矿 `VisionFrame.roi_ids` 与 `targets.poses` 逐项对应。其他框配准失败不会改变所选目标或中断其采样，所选框缺失时清空连续样本。框号只在同一锁框代次内有效，与六矿布局编号无关。兑矿的 `roi_ids` 为空，仍按位姿数组下标选取。
+
+### 取矿配准验收与坐标系
+
+配置在 [icp_registration.yaml](ros2_ws/src/vision_nodes/icp_registration/config/icp_registration.yaml)。旧的 `fitness_threshold` 和 `max_fitness_score` 已移除。ICP 迭代仍使用 `max_corr_dist`，收敛后将每个观测点变换回模型系，查询最近 CAD 点。以下是首版调试值，尚待真机标定。
+
+| 参数 | 初值 | 作用 |
+|---|---:|---|
+| `inlier_distance` | 0.012 m | 最近邻距离不超过该值的观测点计入内点 |
+| `max_registration_rmse` | 0.007 m | 内点均方根距离上限 |
+| `min_inlier_ratio` | 0.55 | 内点占滤波后观测点的最低比例 |
+| `min_axis_coverage` | 0.5 | 模型 Z 轴等分为 10 段，内点最近邻覆盖的段数占模型非空段数的最低比例 |
+| `min_direction_gap` | 0.0002 m | 两个合格解轴向相反时，分数差小于该值视为方向不确定 |
+
+日志中的 `rmse` 只看内点。`capped` 将所有观测点的最近邻距离截断到 `inlier_distance` 后计算 RMSE，用于选择误差较小的方向。`gap` 是两种相反朝向的截断 RMSE 差，单位均为 mm。仅当两种相反方向均通过几何验收时才有差值，其他情况（包括复用成功和固定初值回退）显示 -1。`accepted` 表示几何验收结果。若 `ambiguous=1`，单矿丢弃该观测且不缓存初值，多矿仍可用无符号轴线拟合。各项误差衡量点云贴合程度，不能代替实际抓取误差测量。
+
+`target_frame` 控制调试位姿、点云和物体 TF 的参考系。取矿业务统一由 `base_frame` 指定，替代旧的 `layout_frame`，需与 MTC 的 `robot.base_frame` 一致。单独启动视觉缺少手眼 TF 时仍可查看相机系调试输出，业务帧不就绪，不以最新变换替代采集时刻的变换。多矿采集时 `/session` 只传代次和就绪状态，位姿走 `/layout`。快照解锁后到任务结束前，MTC 不累计空闲预览样本。
+
+## 手动与自动三矿
+
+默认关闭多矿。mode 2 下将 `pick.multi_target` 设为 true，复用现有 RViz 按钮和执行参数。mode 3 仍执行兑矿抓柱。真机与模拟串口统一使用 [V0.2 通信协议](ros2_ws/src/serial_driver/通信协议.md)，不兼容旧版。所有模式固定上位机发送 18 字节、接收 32 字节。MCU 需同步升级，单矿和兑矿的新字段填 0。多矿前两次拔离后以 1、2 轮次握手，双方清零后再接管。真实 MCU 尚未验证。
+
+| execution.automatic | execution.mode | RViz 操作 |
+|---|---|---|
+| false | step | 整轮点一次「规划」，每矿点「执行」→「下一阶段」→「下一阶段」 |
+| false | auto | 整轮点一次「规划」，每矿点一次「执行」，连续完成该矿的三个阶段 |
+| true | 忽略 | 点一次「启动」跑完整轮 |
+
+手动模式下，「规划」采集一次六矿快照并规划第一矿。前两矿拔离成功立即自动请求存矿，无需额外点击。存矿完成、场景解除附着、控制器交还并收到新关节反馈后，自动规划下一矿。面板再次显示「规划就绪」后，可重播当前矿轨迹，点「执行」才开始下一矿。第三矿拔离即成功，保持附着。取消结束整轮。
+
+### RViz 手动分步调试
+
+使用 [multi_pick_step.json](config/multi_pick_step.json) 分别在两个终端启动。此示例为模拟硬件，眼在手上的相机需与模拟初始姿态及外参一致。
+
+```bash
+./run.sh --config config/multi_pick_step.json mode:=mtc
+./run.sh --config config/multi_pick_step.json mode:=vision
+```
+
+待视觉就绪后，在「MTC 控制」面板点「规划」。如需每矿连续执行，将同一配置中的 `execution.mode` 改成 `auto` 并重启。保持 `debug: true`，比赛入口会忽略 JSON 参数覆盖。
+
+### 无相机离线验证
+
+先在工程根目录执行 `./build.sh`。消息和服务有变动，所有消费者需同步重编重启。以下命令使用单独的本机 ROS 域，请确认该域没有其他机器人节点。
+
+```bash
+source ros2_ws/install/setup.bash
+export ROS_LOCALHOST_ONLY=1 ROS_DOMAIN_ID=91
+python3 tools/internal/tests/multi_pick_smoke.py cloud
+```
+
+脚本启动项目 MoveIt、MTC、模拟串口和 ICP 节点，用合成的四个 ROI、模型点云、相机内参和 TF 替代真实检测器和相机。图像中仅包含 0、1、2、5 号矿，4 号由布局恢复。收到解锁后停止视觉输入。成功时打印 `PASS cloud`，各进程日志路径打印在开头。可将 `cloud` 换为 `sparse` 测稀疏点云，或用 `success` 直接注入布局并重放旧存矿请求。用 `roi` 验证单矿指定框与其他框交替缺失时的采样。多矿手动用例包括 `multi_step`、`multi_continuous`、`multi_preview`、`multi_cancel` 和 `multi_fail`。另有 `fail`、`timeout`、`cancel`、`stale`、`plan_fail`、`manual`、`pick`、`exchange`。
+
+### 使用相机和模拟串口自动执行
+
+在两个终端分别运行以下命令。此配置开启调试覆盖，只模拟机械臂，不会让实物运动。眼在手上的相机必须与模拟的初始关节角及外参相符。
+
+```bash
+./run.sh --config config/multi_pick.json mode:=mtc
+./run.sh --config config/multi_pick.json mode:=vision
+```
+
+待视觉就绪，在 RViz 选择启动，或在已加载工作区和 `tools/internal/ros_env.sh` 的终端调用 `ros2 service call /engineer_mtc/start std_srvs/srv/Trigger '{}'`。不要用 `debug:=false` 加载这个示例，比赛模式会跳过 JSON 参数覆盖。
+
+- `pick.multi_target=true` 和 `execution.automatic=true` 启用三矿。`pick.pick_order` 是三个不同的 0～5 编号，默认 `[1, 2, 4]`。初始画面上方为 0，顺时针编号。底盘与资源站整轮保持相对静止。
+- `TargetLock` 的 `layout` 和 `samples` 指定采集类型和帧数。多矿锁框后使用新点云，依据采集时间的手眼 TF 在 `base_link` 拟合正六边形。中心和半径按三维位置求解，轴线用于匹配验收，矿 +Z 统一朝内。局部 X 沿背向相机的平面法向。默认至少 3 个有效观测、5 帧融合、3 秒超时。非零 `hexagon_nominal_radius` 指中心至矿腰部原点的实际距离（米），0 表示估计。原二维后处理开关已移除。
+- `/vision/icp/object_poses/layout` 发布 `MineralLayout`。只使用本次 token 且 valid 的完整结果。observed 和 observation_count 表示窗口内各帧直接匹配矿位的并集，fitting_error 为位置残差均方根（米），不能表示绝对标定误差。RViz 的 `/engineer_mtc/layout_markers` 显示初始快照，绿色为直接观测，橙色为推算，箭头朝向小头。MTC 按配置从完整六矿选取目标。
+- `/engineer_mtc/task_status` 整轮保持同一 task_id。pick_index 为 1～3，target_id 为矿位，stage 为当前单矿动作阶段。前两次拔离后进入 WAITING_STORAGE（10），确认存放、场景清除、控制器和新关节反馈就绪后重新规划。第三次拔离保持附着并进入 SUCCEEDED。失败、超时或 cancel 结束整轮，不自动重试。
+- 存矿请求走 `/serial_driver/storage_request`，进度通过 `/serial_driver/status` 的 storage_* 字段反馈。任务、采集代次和存矿轮次必须一致。模拟器等待控制器释放关节，插值至 mock_storage_first 或 mock_storage_second（六轴 rad，默认均回零），打开夹爪，再由控制器从反馈位置重新接管。mock_storage_seconds 默认 0.8 秒，mock_storage_fail_round 可设 1 或 2 注入失败，pick.storage_timeout 默认 10 秒。
+- 模拟存矿仅验证交接。未实现邻矿、车上已存矿的碰撞建模，也未规划模拟存矿的避碰轨迹。初始位置、实物手眼外参、真实半径和夹持精度须单独验证。
 
 ## RViz 任务控制
 

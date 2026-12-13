@@ -1,0 +1,97 @@
+#include "serial_driver/protocol.hpp"
+#include <gtest/gtest.h>
+#include <cmath>
+#include <stdexcept>
+
+namespace serial_driver
+{
+TEST(Protocol, JointOffsets)
+{
+  JointValues joints{};
+  joints[0] = 4550 * kAngleUnit;
+  joints[1] = -3025 * kAngleUnit;
+  joints[5] = -kPi;
+  joints[6] = kGripperOpen;
+  const auto tx = encodeCommand(joints);
+  EXPECT_EQ(tx[2], 0x11);
+  EXPECT_EQ(tx[3], 0xc6);
+  EXPECT_EQ(tx[4], 0xf4);
+  EXPECT_EQ(tx[5], 0x2f);
+  EXPECT_EQ(tx[12], 0xb9);
+  EXPECT_EQ(tx[13], 0xb0);
+  EXPECT_EQ(tx[14], 0);
+  Feedback f;
+  f.position = joints;
+  f.velocity[0] = -3050 * kAngleUnit;
+  f.grip = 255;
+  f.grip_state = 1;
+  f.mode = 2;
+  const auto rx = encodeFeedback(f);
+  EXPECT_EQ(rx[14], 0xf4);
+  EXPECT_EQ(rx[15], 0x16);
+  EXPECT_EQ(rx[26], 255);
+  EXPECT_EQ(rx[27], 1);
+  EXPECT_EQ(rx[28], 2);
+  joints[0] = kPi + .1;
+  EXPECT_THROW(encodeCommand(joints), std::invalid_argument);
+}
+
+TEST(Protocol, StorageBytesAndChecksum)
+{
+  for (uint8_t round : {0, 1, 2})
+  {
+    auto tx = encodeCommand(JointValues{}, round);
+    EXPECT_EQ(tx.size(), 18u);
+    EXPECT_EQ(tx[14], 255);
+    EXPECT_EQ(tx[15], round);
+    EXPECT_EQ(tx[16], (255 + round) & 255);
+    EXPECT_EQ(tx[17], 13);
+    JointValues q{};
+    uint8_t decoded = 99;
+    ASSERT_TRUE(decodeCommand(tx, q, decoded));
+    EXPECT_EQ(decoded, round);
+    tx[15] ^= 1;
+    EXPECT_FALSE(decodeCommand(tx, q, decoded));
+    Feedback f;
+    f.mode = 2;
+    f.grip_state = 1;
+    f.store_done = round;
+    auto rx = encodeFeedback(f);
+    EXPECT_EQ(rx.size(), 32u);
+    EXPECT_EQ(rx[29], round);
+    EXPECT_EQ(rx[30], 3 + round);
+    EXPECT_EQ(rx[31], 13);
+    Feedback parsed;
+    ASSERT_TRUE(decodeFeedback(rx.data(), rx.size(), parsed));
+    EXPECT_EQ(parsed.store_done, round);
+    rx[29] = 3;
+    rx[30] = 6;
+    EXPECT_FALSE(decodeFeedback(rx.data(), rx.size(), parsed));
+  }
+  EXPECT_THROW(encodeCommand(JointValues{}, 3), std::invalid_argument);
+}
+
+TEST(Protocol, StreamRecoveryAndOldFrameRejection)
+{
+  auto rx = encodeFeedback(Feedback{});
+  FeedbackParser parser;
+  auto bad = rx;
+  bad[5] ^= 1;
+  EXPECT_TRUE(parser.append(bad.data(), bad.size()).empty());
+  EXPECT_TRUE(parser.append(rx.data(), 6).empty());
+  std::vector<uint8_t> rest(rx.data()+6, rx.data()+rx.size());
+  rest.insert(rest.end(), rx.data(), rx.data()+rx.size());
+  EXPECT_EQ(parser.append(rest.data(), rest.size()).size(), 2u);
+  EXPECT_EQ(parser.rejected(), 1u);
+
+  std::array<uint8_t, 31> old{};
+  old[0] = 0x55;
+  old[1] = 0xaa;
+  old[30] = 13;
+  Feedback feedback;
+  EXPECT_FALSE(decodeFeedback(old.data(), old.size(), feedback));
+  for (int i = 0; i < 3; ++i)
+    EXPECT_TRUE(parser.append(old.data(), old.size()).empty());
+  EXPECT_EQ(parser.append(rx.data(), rx.size()).size(), 1u);
+}
+} // namespace serial_driver

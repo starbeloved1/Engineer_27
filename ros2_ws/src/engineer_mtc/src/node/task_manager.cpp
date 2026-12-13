@@ -73,6 +73,17 @@ void TaskManager::request(PlanRequest request, bool automatic, Response &respons
     response.message = "硬件反馈失效或当前模式不支持该任务";
     return;
   }
+  const bool batch = vision && current == 2 && multi_.enabled();
+  if (request == PlanRequest::Manual && multi_.enabled())
+  {
+    response.message = "手动目标测试请先关闭 pick.multi_target";
+    return;
+  }
+  if (batch && automatic && !multi_.available())
+  {
+    response.message = "自动多矿需要串口存矿接口";
+    return;
+  }
   if (vision && !target_.ready(current))
   {
     response.message = "视觉启动中或输入未就绪，请就绪后重新触发";
@@ -112,11 +123,15 @@ void TaskManager::request(PlanRequest request, bool automatic, Response &respons
                                                   : Status::TASK_PICK;
     s.samples = s.samples_required = 0;
     s.target_valid = false;
+    s.multi_target = batch;
+    s.pick_total = batch ? 3 : 0;
+    s.pick_index = s.target_id = 0;
   }
+  if (multi_.enabled()) feedback_.clearLayout();
   if (vision)
     runtime_.session.token = std::chrono::system_clock::now().time_since_epoch().count();
   feedback_.setStatus(vision ? Status::WAITING_TARGET : Status::PLANNING, 0,
-                      vision ? "等待本次任务锁框" : "准备测试任务");
+                      batch ? "等待六矿布局" : vision ? "等待本次任务锁框" : "准备测试任务");
   if (automatic)
   {
     worker_ = std::thread(
@@ -137,50 +152,81 @@ void TaskManager::run(PlanRequest request, Response &response)
 {
   try
   {
-    if (runtime_.session.token)
-      target_.prepare(runtime_.session.required_mode);
-    if (runtime_.session.cancel_requested)
-      throw std::runtime_error("任务已取消");
-    feedback_.setStatus(Status::PLANNING, 0, "正在规划");
-    commit(planner_.plan(request));
+    if (request == PlanRequest::Vision && multi_.enabled())
+    {
+      const auto layout = target_.prepare(2, true);
+      target_.release();
+      feedback_.publishLayout(*layout);
+      multi_.begin(layout);
+      planCurrentPick();
+    }
+    else
+    {
+      if (runtime_.session.token)
+        target_.prepare(runtime_.session.required_mode);
+      if (runtime_.session.cancel_requested)
+        throw std::runtime_error("任务已取消");
+      feedback_.setStatus(Status::PLANNING, 0, "正在规划");
+      commit(planner_.plan(request));
+    }
     if (runtime_.automatic_)
     {
       executor_.prepareAutomatic();
       runExecution();
       return;
     }
-    std::lock_guard<std::mutex> command(command_mutex_);
-    if (runtime_.session.cancel_requested)
-      throw std::runtime_error("规划已取消");
-    response.message = "已规划，调用 execute 开始运动";
-    feedback_.setStatus(Status::READY, 0, response.message);
+    response.message = waitForExecution();
     response.success = true;
-    runtime_.session.busy = false;
   }
   catch (const std::exception &error)
   {
-    std::lock_guard<std::mutex> command(command_mutex_);
-    if (runtime_.owned_)
-    {
-      try
-      {
-        runtime_.owned_ = runtime_.contact_state_needs_review_ || runtime_.energy_->attached();
-      }
-      catch (...)
-      {
-        runtime_.execution_unconfirmed_ = true;
-      }
-    }
-    response.message = runtime_.session.cancel_requested ? cancel_reason_ : error.what();
-    finish(runtime_.session.cancel_requested ? Status::CANCELED : Status::FAILED, 0,
-           response.message);
-    runtime_.session.busy = false;
+    response.message = failTask(error);
   }
+  runtime_.session.busy = false;
+}
+
+void TaskManager::planCurrentPick()
+{
+  if (runtime_.automatic_) executor_.checkHardware();
+  const auto target = multi_.currentTarget();
+  commit(planner_.plan(PlanRequest::Vision, &target));
+}
+
+std::string TaskManager::waitForExecution()
+{
+  std::lock_guard<std::mutex> command(command_mutex_);
+  if (runtime_.session.cancel_requested)
+    throw std::runtime_error("规划已取消");
+  const std::string detail = multi_.active() && !multi_.available()
+      ? "仅规划预览，执行多矿需要串口存矿接口"
+      : "已规划，点击执行开始当前任务";
+  feedback_.setStatus(Status::READY, 0, detail);
+  return detail;
+}
+
+std::string TaskManager::failTask(const std::exception &error)
+{
+  std::lock_guard<std::mutex> command(command_mutex_);
+  if (runtime_.owned_)
+  {
+    try
+    {
+      runtime_.owned_ = runtime_.contact_state_needs_review_ || runtime_.energy_->attached();
+    }
+    catch (...)
+    {
+      runtime_.execution_unconfirmed_ = true;
+    }
+  }
+  const std::string detail = runtime_.session.cancel_requested ? cancel_reason_ : error.what();
+  finish(runtime_.session.cancel_requested ? Status::CANCELED : Status::FAILED, 0, detail);
+  return detail;
 }
 
 void TaskManager::finish(uint8_t phase, uint8_t stage, const std::string &detail)
 {
   plan_valid_ = false;
+  multi_.reset();
   target_.release();
   feedback_.setStatus(phase, stage, detail);
 }
@@ -237,6 +283,8 @@ void TaskManager::startExecution(bool next, Response &response)
     if (!plan_valid_ || !current_plan_ ||
         (next ? phase != Status::WAITING_NEXT : phase != Status::READY))
       throw std::runtime_error(next ? "当前没有等待下一步的任务" : "没有可执行的完整新规划");
+    if (multi_.active() && !multi_.available())
+      throw std::runtime_error("多矿存矿接口未就绪，当前可重播规划或取消");
     if (next && runtime_.execution_mode_ != "step")
       throw std::runtime_error("next_stage 仅用于 step 模式");
     if (!next)
@@ -274,6 +322,34 @@ void TaskManager::runExecution()
     std::atomic<bool> &flag;
     ~Release() { flag = false; }
   } release{runtime_.session.busy};
+  try
+  {
+    while (true)
+    {
+      const bool last = !multi_.active() || multi_.last();
+      if (!executePlan(last) || last) return;
+
+      // 前两矿拔离成功即交接。只有存矿和控制权交还均确认后，才规划下一矿。
+      multi_.storeAndAdvance();
+      current_plan_.reset();
+      planCurrentPick();
+      if (!runtime_.automatic_)
+      {
+        waitForExecution();
+        return;
+      }
+      executor_.prepareAutomatic();
+    }
+  }
+  catch (const std::exception &error)
+  {
+    failTask(error);
+  }
+}
+
+// 单次计划完成后由业务决定是否结束整轮。异常在此按阶段现场恢复。
+bool TaskManager::executePlan(bool last)
+{
   TaskExecutor::StageProgress progress;
   auto &plan = *current_plan_;
   try
@@ -289,14 +365,15 @@ void TaskManager::runExecution()
       {
         const auto detail = plan.policy->finish(ExecutionOutcome::Succeeded, index, false, "");
         plan.next_stage = plan.stages.size();
-        finish(Status::SUCCEEDED, index + 1, detail);
-        return;
+        plan_valid_ = false;
+        if (last) finish(Status::SUCCEEDED, index + 1, detail);
+        return true;
       }
       ++plan.next_stage;
       if (runtime_.execution_mode_ == "step")
       {
         feedback_.setStatus(Status::WAITING_NEXT, index + 1, "本阶段完成，等待 next_stage");
-        return;
+        return false;
       }
     }
   }
@@ -316,6 +393,7 @@ void TaskManager::runExecution()
              static_cast<uint8_t>(std::min(plan.next_stage + 1, plan.stages.size())), detail);
     }
   }
+  return false;
 }
 
 bool TaskManager::executionNeedsHardware()
@@ -345,7 +423,7 @@ void TaskManager::updateHardware(engineer_msg::msg::HardwareStatus::ConstSharedP
   }
   if (changed &&
       (phase == Status::WAITING_TARGET || phase == Status::SAMPLING || phase == Status::PLANNING ||
-       phase == Status::READY || phase == Status::EXECUTING || phase == Status::WAITING_NEXT))
+       phase == Status::WAITING_STORAGE || phase == Status::READY || phase == Status::EXECUTING || phase == Status::WAITING_NEXT))
   {
     Response response;
     cancel(response, "控制模式或代次改变");

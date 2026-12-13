@@ -1,0 +1,21 @@
+#include "vision_core/mineral_layout.hpp"
+
+namespace vision_core
+{
+Vec radial(int index)
+{
+  const double a = index * M_PI / 3.;
+  return {std::cos(a), std::sin(a), 0};
+}
+
+Eigen::Isometry3d MineralLayout::pose(int index) const
+{
+  Eigen::Isometry3d result = Eigen::Isometry3d::Identity();
+  const Vec out = station.linear() * radial(index);
+  result.translation() = station.translation() + radius * out;
+  result.linear().col(2) = -out;                    // 小头朝中心
+  result.linear().col(0) = station.linear().col(2); // 预抓取位在相机一侧
+  result.linear().col(1) = (-out).cross(result.linear().col(0));
+  return result;
+}
+} // namespace vision_core

@@ -1,6 +1,6 @@
 # Engineer_27 协作约定
 
-最后更新：2026-12-12。
+最后更新：2026-12-13。
 
 ## 当前目标与功能状态
 
@@ -12,13 +12,13 @@
 | --- | --- | --- |
 | 视觉取单个矿 | 已完成 | 保留已有能力，修改共享模块时注意兼容 |
 | 放矿／存矿 | 已有代码，独立入口与结构已重构；实机仍未验证 | 本轮按用户授权解耦，不扩展动作或宣称实机可用 |
-| 视觉取多个矿／六矿有序取放 | 暂缓，未实现 | 当前只做单目标自动化，暂不增加 multi_target |
+| 视觉取多个矿／六矿有序取放 | 已接入手动、自动三矿与模拟存矿 | V0.2 待 MCU 联调、实物验证与邻矿干涉验证 |
 | 兑矿／能量单元装配 | 视觉定位已有离线验证；兑矿抓柱第一版已接入，装配动作未实现 | 当前先验证预抓取与前进夹紧，不能标记为实机抓柱或兑矿完成 |
 
 - “已有代码”“可用”“验证通过”必须区分。README、服务入口或预留模式不能证明功能可用。
 - 单矿视觉取矿已完成是用户确认的项目进展，不代表本次会话已重新进行实机验证，也不等于完整取兑系统完成。
 - 不将放矿作为兑矿开发的前置条件，不因已有放矿代码而主动修复或扩展。兑矿子任务可按需要明确“能量单元已夹持”等输入条件。
-- 当前已接入单目标自动化，六矿有序取放留待后续讨论。现有数组输出、`target_index` 或检测多个框不能视为已实现多矿连续取矿与稳定身份管理。
+- 单矿与多矿共用检测和 ICP。仅多矿采集请求启用三维布局求解，空间编号独立于检测下标。
 
 ## 交流与持续维护
 
@@ -55,7 +55,7 @@
 - 2026-12-05 按用户要求统一正常碰撞规则到阶段内：pick/place 的 task.cpp 每个业务阶段自行放行、运动、恢复，存矿阶段保留槽内矿与车体的必要接触许可。任务 execution 不再写碰撞矩阵；公共 TaskPlanner 不再剥离阶段解的 ACM，删除 keep_solution_acm 分支，正常执行直接应用所选解的场景更新。共享 collisionUpdate 只提供支持双向传播的许可节点，不引入端点碰撞检查，运动仍由原求解器检查；具体接触对仍由任务定义。公共 TaskExecutor 执行前读取实际 ACM，仅在失败／取消且停止已确认后回滚，停止未确认或恢复失败则阻止后续任务。原运动调用、参数、许可范围、规划选解和模式门控不变。
 - 本轮碰撞统一验证：engineer_mtc 构建通过；临时目录中的 12 项 C++ 离线检查通过，覆盖阶段解保留许可、空／机器人默认项矩阵恢复、Connect 双向传播与跨阶段监控、真实任务工厂阶段边界、自动／分步、失败／取消回滚、停止未确认和恢复失败。独立 ROS 进程的 7 个服务与 place 附着入口检查通过；运动原语调用与参数经源码对照一致。临时检查未恢复被外部删除的 tests；未进行真实控制器、完整机器人规划执行或实机验证。
 - 2026-12-05 参数归属整理阶段（当时未实现 exchange）：`engineer_mtc.yaml` 使用 `robot`（规划组／参考系／TCP 标定）、`scene`（矿 ID／URDF）、`execution`（模式／反馈时效）、`pick`、`place` 命名空间。公共配置由节点读取；pick/place 的 planner.cpp 各自声明、校验并读取本业务动作参数，每次规划得到独立 Settings 值，再传给 task.cpp。启动时也调用同一读取函数校验配置；输入订阅／连续取样参数由 pick planner 读取后传入 TargetProcessor，随节点启动固定。机器人与场景资源同样随启动固定，已有计划不随参数修改而改变。
-- 原 shared/task_settings.hpp 已删除；shared/motion_settings.hpp 只定义 RobotSettings、MotionSettings。业务 Settings 分别放在 pick/task.hpp、place/task.hpp；shared 不读取业务参数，不保存拔矿／存矿等字段。node/parameters.hpp 提供 ROS 参数读取、校验及按业务前缀读取通用运动配置的辅助函数。contactIK 明确接收候选数，不再通过 bool pick 识别业务；IK 候选数与 OMPL planning_attempts 分开。共享场景资源提供固定 objectId，存矿执行策略保存所选计划的 stored ID。
+- 原 shared/task_settings.hpp 已删除；shared/motion_settings.hpp 只定义 RobotSettings、MotionSettings。业务 Settings 分别放在 pick/task.hpp、place/task.hpp；shared 不读取业务参数，不保存拔矿／存矿等字段。node/parameters.hpp 提供 ROS 参数读取、校验及按业务前缀读取通用运动配置的辅助函数。contactIK 明确接收候选数，不再通过 bool pick 识别业务；2026-12-12 起，pick、place、exchange 的 Planner 各自读取 max_task_solutions（1～64，依次默认 20、8、20），逐次传给 MtcSolver::solve。此上限与 max_ik_solutions、OMPL planning_attempts 独立。共享场景资源提供固定 objectId，存矿执行策略保存所选计划的 stored ID。
 - YAML 原有 36 个参数值已按新归属迁移，原公共运动参数分别填入 pick/place，之后可独立调整；六个阶段的运动与碰撞逻辑未变。模拟 pick_demo.yaml、config/1.json 和根 README 同步迁移；JSON 参数覆盖递归校验、合并分组，保留未覆盖字段。ROS CLI 使用点号名，如 pick.pregrasp_distance、execution.mode。2026-12-06 按用户要求删除旧扁平参数的专用检测与迁移报错及相关说明，仅保留当前参数的类型、数值范围和模式校验，不增加旧名称兼容层；engineer_mtc 构建与差异检查通过。
 - 本轮参数整理验证：engineer_mtc 构建通过；18 项临时 C++ 离线检查通过（含上轮碰撞／执行回归，以及参数隔离、快照、原默认值与真实 YAML、非法值校验、显式 IK 上限），9 个启动配置场景通过。36 项原 YAML 数值对照与 6 个阶段函数体经参数引用归一化后对照一致；独立 ROS 节点验证默认＋演示 YAML 的参数叠加、7 个服务与 place 附着检查。未恢复已删除的包内 tests 或空 README，未启动真实硬件，未进行完整机器人规划执行或实机验证。
 - 当前计划 `ExecutionPlan` 拥有任务类型、有序阶段列表、执行策略、预览和选中 MTC Task；阶段按构建时登记的 creator 对象提取，取消名称解析、六格数组与全局阶段范围。任务解的使用期覆盖执行／分步等待，替换前等待旧工作线程退出。
@@ -74,7 +74,7 @@
 - 2026-12-06 用户确认将 pick.object_to_tcp_xyz／rpy 全部设为零，主 YAML 与 pick planner 默认值同步：抓取视觉输出物体原点，TCP 与物体坐标系同向；approach_axis 仍为 TCP +X，因此沿物体 +X 接近。移除这两项历史模型换算补偿，不改变 robot.tip_to_tcp 机械标定或 exchange 的 +Z 10 cm 抓取偏移；engineer_mtc 构建、YAML 参数核对及差异检查通过，本次抓取目标调整尚未进行实机验证。
 - 2026-12-06 用户明确取矿物体坐标统一为 URDF energy_link，PLY 仅保留在 ICP 内部配准／后处理及发布前的 PLY→URDF 换算。energy_link 原点为腰部碰撞盒中心，+Z 朝小头；视觉两个位姿话题（含约束前的 raw_object_poses）及 object_* TF 均为该物体定义，header.frame_id 另行指定表达参考系。MTC 视觉／手动目标、场景、附着和存矿沿用 energy_link；pick.extraction_axis 主 YAML 与代码默认值统一为 [0,0,-1]，取消历史 PLY 轴换算的小角度补偿。TCP 局部接近轴、机械工具标定及基座系存矿入槽方向各保持原定义，不将所有参考系混为物体系；兑矿继续采用科技核心／兑换柱的独立目标定义。
 - URDF 约定整理验证：engineer_mtc 构建、两份 YAML 解析及参数核对、差异检查通过；检查确认 MTC 不再残留 PLY 方向补偿，视觉已有发布前换算保持原样。未连接真实设备或进行本次抓取／拔矿的实机验证。
-- `ros2_ws/src/serial_driver/`：硬件、串口协议及模拟硬件；mode 2、3 均可启用自动控制发送；mode 2 对应取矿／存矿，mode 3 对应兑矿抓柱。串口帧格式不变；上位机接入不证明 MCU 或实机已验证。
+- `ros2_ws/src/serial_driver/`：硬件、串口协议及模拟硬件；mode 2、3 均可启用自动控制发送；mode 2 对应取矿／存矿，mode 3 对应兑矿抓柱。统一使用 V0.2，见通信协议.md。上位机接入不证明 MCU 或实机已验证。
 - `ros2_ws/src/moveit_config/`、`ros2_ws/src/sim_controller/`：MoveIt 配置、模拟和 RViz 控制相关实现。
 - `assets/engineer/arm.urdf` 与 `assets/engineer/meshes/`：当前机器人模型；`assets/energy/`：矿模型；`assets/source/`：原始资料归档，不随意覆盖或重生成。
 - 旧工作区说明中提到的 `act_interfaces/action/PlanMotion.action`、旧 `assets/arm.urdf` 和早期实验／文档路径不代表当前仓库仍存在；使用前先查找，不以旧说明替代当前接口。
@@ -87,14 +87,21 @@
 - 单目标自动化初版验证范围：14 包全量构建、21 项隔离检查通过。项目 MoveIt 模型、模拟串口和合成视觉会话下，两种业务均完成手动分步与自动连续规划执行，验证入口互斥、旧帧隔离、3 秒超时、取消、模式切换与规划无解退出。使用替身推理和合成图像、点云、内参验证实际 ROS 视觉进程 1→2→3→2→1 切换。未验证真实模型推理速度、实拍精度、Jetson 资源、实机运动或可靠夹持。具体命令见 README。
 - 2026-12-12 调度重构保留现有服务、消息、参数与动作语义。engineer_mtc 构建和 tools/internal/tests 的 21 项检查通过。另用临时 ROS 脚本、模拟串口、合成视觉帧和项目 MoveIt 模型验证 mode 2／3 手动分步与自动连续执行、采样超时、模式切换、取消解锁与重播，mode 3 另测手动连续和规划无解后重新发起。未验证实机、实际视觉推理或存矿运动。
 
-## 六矿有序取放准备
+## 六矿布局与手动、自动三矿（2026-12-13）
 
-- 2026-12-08 已阅读当前取矿视觉、MTC pick/place、共享场景、执行／取消和任务状态接口。用户尚未确定六矿编号、取放顺序、存矿槽数量与几何、底盘是否移动、自动串联方式和中断恢复策略；不得将阅读时提出的方案当作用户已确认的决定。
 - 场地阅读依据为 `../docs/` 中 2027 超级对抗赛规则 V1.0.0（20261015），印刷页 45～46、图 4-21／4-22：六个磁吸能量单元，沿旋转对称轴取出，实际安装允许绕对称轴存在角度偏差。图示尺寸的几何基准需结合模型核对，不能将外缘直径直接作为 `energy_link` 原点的布局直径；该资料阅读不代表已核对后续规则版本或实物。
-- 视觉当前发布有效候选压缩后的 `PoseArray`，不携带稳定矿位 ID；`object_<detection_idx>` TF 和 ICP 上次初值缓存也按检测下标组织。YOLO 现在由任务指令触发锁框，锁框不等于跨帧身份跟踪。MTC 仍按固定 `pick.target_index` 缓存均值，目标数量变化会重置窗口，不能直接承担六矿身份管理。
-- 旧六矿先验位于 `vision_core/src/pose_constraints.cpp`：在当前输出参考系 XY 平面拟合，用可见候选均值估计中心与高度，然后吸附并修正朝向。它没有独立资源站布局坐标系、持久矿位状态或取放顺序；不应默认其在部分矿被取走、遮挡或视角变化后仍给出正确布局。
-- `EnergyScene` 当前管理一个固定活动矿 ID；place 只有一组存放位姿，存车 ID 为活动 ID 加 `_stored`，占用后拒绝继续向该位置存放。当前未建立六矿同时在场的完整场景或多槽库存。pick 三阶段现有广泛碰撞放行也会涉及世界中其他矿，不能因加入邻矿模型就宣称已实现矿间避碰。
-- 公共执行器已有单任务 auto／step、next、cancel、控制模式／代次变化取消与停止未确认阻止后续任务；尚无跨矿批次状态或 pick→place 自动串联。场景附着／存放确认与实物可靠夹持／存放是不同证据，夹爪到位检查仍停用。保留已完成的单矿能力，后续实现范围待讨论。
+- 用户确定底盘固定、眼在手上、六矿共面正六边形、小头向内，初始相机画面上方为 0、顺时针编号。一般可见四矿。物理半径暂缺，按观测估计。手眼外参需要实物标定。
+- `vision_core` 以 mineral_layout、layout_estimator 替换旧二维约束。单矿输出独立目标，关闭六矿约束。多矿锁框后使用 energy_link 位置和轴线，按采集时刻转到基座拟合，五帧融合。视觉返回六个位姿及观测标志，选矿归 MTC。初始快照提交后释放视觉。
+- 单矿至少 1 框、多矿至少 3 框，触发后固定整组框。取矿 VisionFrame.roi_ids 与位姿一一对应，pick.target_index 取原始框号，缺失时重采，其他框缺失不影响采样。兑矿沿用位姿下标。registration.cpp 共用同代次同框初值、PCA 双向尝试及原始初始化回退，未锁框时禁止复用上帧。修改消息后需同步重编重启。
+- 取矿 ICP 收敛后以观测到 CAD 的内点 RMSE、内点比例和模型轴向覆盖验收，按截断 RMSE 选方向。双向均合格且反向分数接近时，单矿弃帧，多矿仅依赖无符号轴线。参数初值和日志单位见 README，需实拍标定。
+- 取矿调试话题默认 camera_link，业务 /session 和 /layout 共用 base_frame（默认 base_link），按采集时刻查 TF。多矿采集的 /session 为空位姿心跳。MTC 对已在基座的位姿直接平均，保留兑矿和手动输入的 TF 兼容能力。tools/internal/tests/test_icp_frames.py 覆盖缺失 TF、恢复、坐标核对和多矿心跳。
+- 单矿和多矿共用 ICP 前的 SOR 滤波参数 `sor_std_mul`，默认 2.0。
+- `pick.multi_target` 默认 false。mode 2 复用 plan、execute、next_stage 和自动 start，`multi_pick/workflow` 依据 pick_order 默认 [1,2,4]，每次按当前关节状态复用原取矿规划和阶段执行。整轮共用 task_id，前两次 WAITING_STORAGE，第三次拔离保持附着。场景只管理当前活动矿。任何失败或取消直接退出，不换矿、不恢复。
+- 2026-12-13 多矿手动整轮只 plan 一次，step 每矿 execute 加两次 next_stage，auto 每矿一次 execute。前两矿拔离后自动存矿并规划下一矿，停在 READY 等待下一次 execute。配置示例 config/multi_pick_step.json，保留原有 multi_pick.json 全自动示例。
+- 模拟验证通过手动分步、每矿连续、规划重播、第二矿取消、存矿失败及自动回归。离屏 Qt 加载实际 MTC 面板，以合成点云和模拟串口走完 1 次规划、3 次执行、6 次下一阶段。未接真实设备。
+- 2026-12-13 串口 V0.2 联调稿见 serial_driver/通信协议.md。真机与模拟端固定 V0.2，不兼容旧版，使用 TX 18 字节 [15] PICK_DONE、RX 32 字节 [29] STORE_DONE。各为 0 或存矿轮次 1/2，双方清零后接管，第三矿不交接。HardwareStatus 新增 pick_done、store_done。已做本机伪串口验证和模拟回归，未验证真实 MCU。
+- 模拟串口长期保留存矿交接与故障注入，StorageRequest 和 HardwareStatus 通过任务、代次和轮次对应。模拟时停用轨迹控制器，交还后确认新反馈再规划。真实串口与模拟端共用存矿轮次交接逻辑。存矿轨迹衔接和邻矿避碰留待后续。入口、离线验证与参数见 README。
+- 本轮 14 包构建、21 项 Python 测试、布局单测和 11 种模拟联调场景通过。合成半径 110 mm，普通与稀疏点云分别估计约 110.2 和 106.9 mm。未验证实拍、实机或真实下位机。
 
 ## 兑矿开发约定
 

@@ -1,4 +1,5 @@
 #pragma once
+#include <engineer_msg/msg/mineral_layout.hpp>
 #include "engineer_mtc/node/mtc_runtime.hpp"
 #include "engineer_mtc/shared/vision_target_buffer.hpp"
 
@@ -41,7 +42,9 @@ public:
   }
 
   bool ready(uint8_t mode);
-  void prepare(uint8_t mode);
+  using Layout = engineer_msg::msg::MineralLayout;
+  Layout::ConstSharedPtr prepare(uint8_t mode, bool batch = false);
+  void subscribeLayout();
   void release();
   void updateVision(MtcRuntime::Frame::ConstSharedPtr message,
                     TargetSource source = TargetSource::Pick);
@@ -71,6 +74,8 @@ private:
   MtcFeedback &feedback_;
   TaskExecutor &executor_;
   Input pick_, exchange_;
+  Layout::ConstSharedPtr layout_;
+  rclcpp::Subscription<Layout>::SharedPtr layout_sub_;
   std::optional<geometry_msgs::msg::PoseStamped> snapshot_;
   std::optional<TargetSource> preview_source_;
 };

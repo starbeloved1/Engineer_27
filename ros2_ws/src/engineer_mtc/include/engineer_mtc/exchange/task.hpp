@@ -12,6 +12,7 @@ struct Settings
   Eigen::Vector3d approach_axis;
   double pregrasp_distance;
   unsigned int max_ik_solutions;
+  unsigned int max_task_solutions;
 };
 
 /// Task 1 仅包含业务阶段 1：开爪并到预抓取位。

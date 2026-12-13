@@ -27,6 +27,7 @@ Settings readSettings(rclcpp::Node &node, const RobotSettings &robot, const std:
   settings.storage_distance = positive(node, "place.storage_distance", .10);
   settings.retreat_distance = positive(node, "place.retreat_distance", .07);
   settings.max_ik_solutions = count(node, "place.max_ik_solutions", 10);
+  settings.max_task_solutions = count(node, "place.max_task_solutions", 8);
   settings.object_id = object_id;
   settings.touch_links = read(node, "place.touch_links", std::vector<std::string>{"link_6"});
   settings.storage_contact_objects =
@@ -68,7 +69,7 @@ ExecutionPlan PlacePlanner::plan()
                               CollisionMatrix(target.baseline));
   main.task->init();
   feedback_.setStatus(Status::PLANNING, 0, "持矿存车：正在规划主任务");
-  if (!solver_.solve(*main.task, 8) || main.task->solutions().empty())
+  if (!solver_.solve(*main.task, settings.max_task_solutions) || main.task->solutions().empty())
   {
     std::ostringstream reason;
     main.task->explainFailure(reason);

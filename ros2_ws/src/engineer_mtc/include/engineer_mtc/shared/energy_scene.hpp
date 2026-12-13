@@ -29,6 +29,7 @@ public:
   bool removePreview();
   /// 返回目标矿是否已附着到机器人。
   bool attached();
+  void releaseStored(const std::string &tip);
   /// 返回场景中是否存在给定 ID 的已存矿。
   bool stored(const std::string &id);
   /// 查询矿相对 tip 的持矿变换，要求矿附着在该末端。

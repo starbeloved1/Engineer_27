@@ -27,7 +27,7 @@ public:
       : node_(node), runtime_(runtime), feedback_(feedback), target_(target), solver_(solver)
   {
   }
-  ExecutionPlan plan(bool manual);
+  ExecutionPlan plan(bool manual, const geometry_msgs::msg::PoseStamped *fixed = nullptr);
 
 private:
   rclcpp::Node &node_;

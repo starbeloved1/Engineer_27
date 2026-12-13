@@ -64,6 +64,25 @@ def test_pick_live_lock_release_and_late_messages(ros):
             assert command(node.session, 4)
             assert command(node.session, 3, False)
             assert detect(120).id == 'locked:4'
+            assert command(node.session, 4, False)
+            assert node.session.lock(TargetLock.Request(token=5, layout=True, samples=5), TargetLock.Response()).accepted
+            detect(60)
+            assert node.locked_detections is None
+            boxes.conf.numpy.return_value = [0.9] * 3
+            boxes.cls.numpy.return_value = [0] * 3
+            boxes.xyxy.numpy.return_value = [[x, 20, x+20, 80] for x in (80, 30, 160)]
+            node.image_callback(image(node))
+            first = node.detection_pub.publish.call_args.args[0]
+            assert [d.id for d in first.detections] == ['layout:5:5'] * 3
+            count = node.model.predict.call_count
+            boxes.xyxy.numpy.return_value.reverse()
+            node.image_callback(image(node))
+            locked = node.detection_pub.publish.call_args.args[0]
+            assert locked.detections == first.detections
+            assert locked.header.stamp != first.header.stamp
+            assert node.model.predict.call_count == count
+            assert command(node.session, 5, False)
+            assert detect(90).bbox.center.position.x == 100
         finally:
             node.destroy_node()
 

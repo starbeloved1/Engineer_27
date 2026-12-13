@@ -21,6 +21,7 @@ Settings readSettings(rclcpp::Node &node, const RobotSettings &robot)
   settings.approach_axis = axis(node, "exchange.approach_axis", {1., 0., 0.});
   settings.pregrasp_distance = positive(node, "exchange.pregrasp_distance", .12);
   settings.max_ik_solutions = count(node, "exchange.max_ik_solutions", 20);
+  settings.max_task_solutions = count(node, "exchange.max_task_solutions", 20);
   return settings;
 }
 
@@ -63,9 +64,8 @@ ExecutionPlan ExchangePlanner::plan()
                            targets.grasp_tcp_base, TaskKind::Exchange);
   auto main = createPregraspTask(node_.shared_from_this(), settings, targets);
   main.task->init();
-  constexpr size_t max_task_solutions = 20;
   feedback_.setStatus(Status::PLANNING, 0, "兑矿：正在规划预抓取 Task");
-  if (!solver_.solve(*main.task, max_task_solutions) || main.task->solutions().empty())
+  if (!solver_.solve(*main.task, settings.max_task_solutions) || main.task->solutions().empty())
   {
     std::ostringstream reason;
     main.task->explainFailure(reason);
@@ -93,7 +93,7 @@ ExecutionPlan ExchangePlanner::plan()
     auto grasp =
         createGraspTask(node_.shared_from_this(), settings, targets, candidate->end()->scene());
     grasp.task->init();
-    if (!solver_.solve(*grasp.task, max_task_solutions) || grasp.task->solutions().empty())
+    if (!solver_.solve(*grasp.task, settings.max_task_solutions) || grasp.task->solutions().empty())
     {
       std::ostringstream reason;
       grasp.task->explainFailure(reason);

@@ -86,7 +86,7 @@ private:
   }
   bool allowed() const
   {
-    return status_ && status_->feedback_valid && !status_->faulted && isAutomaticMode(status_->mode) &&
+    return status_ && status_->storage_state != status_->STORING && status_->feedback_valid && !status_->faulted && isAutomaticMode(status_->mode) &&
            !(status_->gripper_state & 6) &&
            std::chrono::duration<double>(std::chrono::steady_clock::now() - received_at_).count() <= timeout_ &&
            std::abs((now() - rclcpp::Time(status_->header.stamp)).seconds()) <= timeout_;

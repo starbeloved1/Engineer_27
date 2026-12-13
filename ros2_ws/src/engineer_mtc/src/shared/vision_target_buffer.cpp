@@ -1,5 +1,6 @@
 #include "engineer_mtc/shared/vision_target_buffer.hpp"
 #include "engineer_mtc/shared/grasp_geometry.hpp"
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 #include <string>
@@ -7,8 +8,21 @@
 namespace engineer_mtc
 {
 void VisionTargetBuffer::push(const geometry_msgs::msg::PoseArray &message, size_t index,
-                              size_t required, double max_age)
+                              size_t required, double max_age,
+                              const std::vector<uint32_t> *roi_ids)
 {
+  if (roi_ids)
+  {
+    // 位姿数组会跳过失败框。只追踪指定框，其他框的缺失不打断本框的窗口。
+    const auto it = std::find(roi_ids->begin(), roi_ids->end(), index);
+    if (roi_ids->size() != message.poses.size() || it == roi_ids->end() ||
+        std::find(it + 1, roi_ids->end(), index) != roi_ids->end())
+    {
+      clear();
+      return;
+    }
+    index = static_cast<size_t>(it - roi_ids->begin());
+  }
   if (message.header.frame_id.empty() || index >= message.poses.size())
   {
     clear();
@@ -25,7 +39,7 @@ void VisionTargetBuffer::push(const geometry_msgs::msg::PoseArray &message, size
     const double dt = seconds(sample.header.stamp) - seconds(last.header.stamp);
     const Eigen::Quaterniond a(poseTransform(last.pose).linear());
     const Eigen::Quaterniond b(poseTransform(sample.pose).linear());
-    if (sample.header.frame_id != last.header.frame_id || message.poses.size() != count_ ||
+    if (sample.header.frame_id != last.header.frame_id || (!roi_ids && message.poses.size() != count_) ||
         dt < 0 || dt > max_age || std::abs(a.dot(b)) < std::sqrt(.5))
       clear();
     else if (dt == 0)

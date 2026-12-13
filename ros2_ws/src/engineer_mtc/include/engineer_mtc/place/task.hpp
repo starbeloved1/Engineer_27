@@ -16,6 +16,7 @@ struct Settings
   double storage_distance;
   double retreat_distance;
   unsigned int max_ik_solutions;
+  unsigned int max_task_solutions;
   std::string object_id;
   std::vector<std::string> touch_links;
   std::vector<std::string> storage_contact_objects;

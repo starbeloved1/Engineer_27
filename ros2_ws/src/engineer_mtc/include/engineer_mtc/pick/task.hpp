@@ -14,6 +14,7 @@ struct Settings
   Eigen::Vector3d approach_axis;
   double pregrasp_distance;
   unsigned int max_ik_solutions;
+  unsigned int max_task_solutions;
   Eigen::Vector3d extraction_axis; // URDF energy_link 中的拔矿方向。
   double extraction_distance;
   std::string object_id;

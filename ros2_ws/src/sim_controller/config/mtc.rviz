@@ -38,6 +38,13 @@ Visualization Manager:
       Robot Visual Enabled: false
       Robot Collision Enabled: false
   - Class: rviz_default_plugins/MarkerArray
+    Name: Initial six-slot layout
+    Enabled: true
+    Topic:
+      Value: /engineer_mtc/layout_markers
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+  - Class: rviz_default_plugins/MarkerArray
     Name: Pick / Place TCP Targets
     Enabled: true
     Topic:

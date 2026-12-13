@@ -25,8 +25,10 @@ uint8_t checksum(const uint8_t *data, size_t size)
   for (size_t i = 0; i < size; ++i) sum += data[i];
   return static_cast<uint8_t>(sum & 0xff);
 }
-TxFrame encodeCommand(const JointValues &position)
+TxFrame encodeCommand(const JointValues &position, uint8_t pick_done)
 {
+  if (pick_done > kMaxRound)
+    throw std::invalid_argument("非法 PICK_DONE");
   TxFrame frame{};
   frame[0] = 0xaa; frame[1] = 0x55;
   for (size_t i = 0; i < kArmJoints; ++i)
@@ -42,14 +44,18 @@ TxFrame encodeCommand(const JointValues &position)
   if (!std::isfinite(q) || q < -1e-10 || q > kGripperOpen + 1e-10)
     throw std::invalid_argument("夹爪虚拟关节目标超出 [0, 0.01]");
   frame[14] = static_cast<uint8_t>(std::lround(255 * (1 - std::clamp(q / kGripperOpen, 0., 1.))));
-  frame[15] = checksum(frame.data() + 2, 13);
-  frame[16] = 0x0d;
+  frame[15] = pick_done;
+  frame[frame.size() - 2] = checksum(frame.data() + 2, frame.size() - 4);
+  frame[frame.size() - 1] = 0x0d;
   return frame;
 }
-bool decodeCommand(const uint8_t *frame, JointValues &position)
+bool decodeCommand(const TxFrame &packet, JointValues &position, uint8_t &pick_done)
 {
-  if (frame[0] != 0xaa || frame[1] != 0x55 || frame[16] != 0x0d ||
-      checksum(frame + 2, 13) != frame[15]) return false;
+  const auto *frame = packet.data();
+  const auto n = packet.size();
+  const uint8_t round = frame[15];
+  if (frame[0] != 0xaa || frame[1] != 0x55 || frame[n - 1] != 0x0d ||
+      checksum(frame + 2, n - 4) != frame[n - 2] || round > kMaxRound) return false;
   JointValues result{};
   for (size_t i = 0; i < kArmJoints; ++i)
   {
@@ -58,11 +64,14 @@ bool decodeCommand(const uint8_t *frame, JointValues &position)
     result[i] = raw * kAngleUnit;
   }
   result[6] = kGripperOpen * (1 - frame[14] / 255.);
+  pick_done = round;
   position = result;
   return true;
 }
 RxFrame encodeFeedback(const Feedback &feedback)
 {
+  if (feedback.store_done > kMaxRound)
+    throw std::invalid_argument("非法 STORE_DONE");
   RxFrame frame{};
   frame[0] = 0x55; frame[1] = 0xaa;
   for (size_t i = 0; i < kArmJoints; ++i)
@@ -81,15 +90,19 @@ RxFrame encodeFeedback(const Feedback &feedback)
   frame[26] = feedback.grip;
   frame[27] = feedback.grip_state;
   frame[28] = feedback.mode;
-  frame[29] = checksum(frame.data() + 2, 27);
-  frame[30] = 0x0d;
+  frame[29] = feedback.store_done;
+  frame[frame.size() - 2] = checksum(frame.data() + 2, frame.size() - 4);
+  frame[frame.size() - 1] = 0x0d;
   return frame;
 }
-bool decodeFeedback(const uint8_t *frame, Feedback &feedback)
+bool decodeFeedback(const uint8_t *frame, size_t size, Feedback &feedback)
 {
-  if (frame[0] != 0x55 || frame[1] != 0xaa || frame[30] != 0x0d ||
-      checksum(frame + 2, 27) != frame[29] || (frame[27] & 0xf8)) return false;
+  if (!frame || size != kRxSize ||
+      frame[0] != 0x55 || frame[1] != 0xaa || frame[size - 1] != 0x0d ||
+      checksum(frame + 2, size - 4) != frame[size - 2] || (frame[27] & 0xf8)) return false;
   Feedback result;
+  result.store_done = frame[29];
+  if (result.store_done > kMaxRound) return false;
   for (size_t i = 0; i < kArmJoints; ++i)
   {
     const int raw = readSigned(frame + 2 + 2*i);
@@ -118,7 +131,7 @@ std::vector<Feedback> FeedbackParser::append(const uint8_t *data, size_t size)
       }
       if (buffer_.size() < kRxSize) break;
       Feedback f;
-      if (decodeFeedback(buffer_.data(), f))
+      if (decodeFeedback(buffer_.data(), kRxSize, f))
       {
         frames.push_back(f);
         buffer_.erase(buffer_.begin(), buffer_.begin() + kRxSize);

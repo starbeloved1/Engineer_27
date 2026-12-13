@@ -41,7 +41,7 @@ geometry_msgs::msg::PoseStamped TargetProcessor::select(Input &input, bool manua
       poseTransform(target.pose);
       return target;
     }
-    if (!input.latest || input.settings.index >= static_cast<int>(input.latest->poses.size()))
+    if (!input.latest || !input.history.size())
       throw std::runtime_error("没有有效视觉目标");
     if (runtime_.session.token && input.token != runtime_.session.token)
       throw std::runtime_error("锁框代次已改变");
@@ -49,11 +49,12 @@ geometry_msgs::msg::PoseStamped TargetProcessor::select(Input &input, bool manua
                                    static_cast<size_t>(input.settings.average_samples),
                                    input.settings.max_age);
   }
-  // 每帧先按自己的采集时刻变换到 base，避免相机 TF 的变化被混入均值。
+  // 取矿已在视觉侧转到基座，兑矿等其他坐标系仍按每帧时间转换。
   std::vector<geometry_msgs::msg::Pose> poses;
   poses.reserve(samples.size());
   for (const auto &sample : samples)
-    poses.push_back(transformPose(targetInBase(sample)));
+    poses.push_back(sample.header.frame_id == runtime_.robot_.base_frame
+                        ? sample.pose : transformPose(targetInBase(sample)));
   target.header = samples.front().header; // 保留最旧样本时间戳，保守判断均值的新鲜度。
   target.header.frame_id = runtime_.robot_.base_frame;
   target.pose = averagePoses(poses);
@@ -186,11 +187,15 @@ void TargetProcessor::updateVision(MtcRuntime::Frame::ConstSharedPtr frame, Targ
     input.token = frame->token;
   }
   input.latest = geometry_msgs::msg::PoseArray::ConstSharedPtr(frame, &frame->targets);
-  if (!input.ready)
-    input.history = {};
+  // 布局采集只发就绪心跳。快照解锁后仍需更新就绪状态，任务中无需积累预览样本。
+  const bool preview_only = source == TargetSource::Pick && !frame->token && runtime_.session.busy;
+  if (!input.ready || frame->targets.poses.empty() || preview_only)
+  {
+    if (input.history.size()) input.history = {};
+  }
   else
     input.history.push(frame->targets, input.settings.index, input.settings.average_samples,
-                       input.settings.max_age);
+                       input.settings.max_age, source == TargetSource::Pick ? &frame->roi_ids : nullptr);
 }
 
 void TargetProcessor::release()
@@ -211,7 +216,19 @@ void TargetProcessor::release()
   }
 }
 
-void TargetProcessor::prepare(uint8_t mode)
+void TargetProcessor::subscribeLayout()
+{
+  layout_sub_ = node_.create_subscription<Layout>(pick_.settings.pose_topic + "/layout", 1,
+      [this](Layout::ConstSharedPtr m)
+      {
+        if (!m->token || m->token != runtime_.session.token ||
+            m->header.frame_id != runtime_.robot_.base_frame) return;
+        std::lock_guard<std::mutex> lock(runtime_.input_mutex_);
+        if (m->token == runtime_.session.token) layout_ = m;
+      });
+}
+
+TargetProcessor::Layout::ConstSharedPtr TargetProcessor::prepare(uint8_t mode, bool batch)
 {
   using Clock = std::chrono::steady_clock;
   const auto deadline = Clock::now() + std::chrono::duration<double>(runtime_.target_wait_timeout_);
@@ -221,6 +238,8 @@ void TargetProcessor::prepare(uint8_t mode)
   snapshot_.reset();
   auto request = std::make_shared<MtcRuntime::Lock::Request>();
   request->token = token;
+  request->layout = batch;
+  request->samples = input.settings.average_samples;
   auto pending = client->async_send_request(request);
   bool accepted = false;
   int previous = -1;
@@ -238,9 +257,22 @@ void TargetProcessor::prepare(uint8_t mode)
         accepted = true;
       }
       int count = -1;
+      Layout::ConstSharedPtr frame;
       {
         std::lock_guard<std::mutex> lock(runtime_.input_mutex_);
-        if (input.token == token && input.ready) count = input.history.size();
+        if (batch)
+        {
+          if (layout_ && layout_->token == token)
+          {
+            const double age = (node_.now()-rclcpp::Time(layout_->header.stamp)).seconds();
+            if (age >= -.1 && age <= input.settings.max_age)
+            {
+              frame = layout_;
+              count = frame->samples;
+            }
+          }
+        }
+        else if (input.token == token && input.ready) count = input.history.size();
       }
       if (count >= 0 && count != previous)
       {
@@ -250,17 +282,29 @@ void TargetProcessor::prepare(uint8_t mode)
           runtime_.status_.samples_required = input.settings.average_samples;
         }
         previous = count;
-        feedback_.setStatus(Status::SAMPLING, 0, "已锁框，采集连续有效位姿");
+        feedback_.setStatus(Status::SAMPLING, 0, batch ? "融合六矿布局" : "已锁框，采集连续有效位姿");
       }
       if (count >= input.settings.average_samples)
       {
+        if (batch)
+        {
+          if (!frame || !frame->valid || frame->observation_count < 3 ||
+              frame->observation_count != std::count(frame->observed.begin(),frame->observed.end(),true) ||
+              !std::isfinite(frame->radius) || frame->radius <= 0 ||
+              !std::isfinite(frame->fitting_error) || frame->fitting_error < 0)
+            throw std::runtime_error("六矿布局无效");
+          poseTransform(frame->station_pose);
+          for (const auto &pose : frame->poses) poseTransform(pose);
+          if (Clock::now() < deadline) return frame;
+          break;
+        }
         snapshot_ = select(input, false);
-        if (Clock::now() < deadline) return;
+        if (Clock::now() < deadline) return {};
         break;
       }
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
-    throw std::runtime_error(previous < 0 ? "等待目标锁框超时" : "连续有效视觉采样超时");
+    throw std::runtime_error(batch ? "六矿布局采集超时" : previous < 0 ? "等待目标锁框超时" : "连续有效视觉采样超时");
   }
   catch (...)
   {

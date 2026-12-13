@@ -58,6 +58,7 @@ MtcNode::MtcNode(const rclcpp::NodeOptions &options) : Node("engineer_mtc", opti
   executor_ = std::make_unique<TaskExecutor>(*this, runtime_, *feedback_);
   target_ = std::make_unique<TargetProcessor>(*this, runtime_, *feedback_, *executor_,
                                               target_settings, exchange_target_settings);
+  target_->subscribeLayout();
   planner_ = std::make_unique<TaskPlanner>(*this, runtime_, *feedback_, *target_);
   task_manager_ = std::make_unique<TaskManager>(*this, runtime_, *feedback_, *target_, *planner_, *executor_);
   runtime_.tf_buffer_ = std::make_unique<tf2_ros::Buffer>(get_clock());
@@ -75,6 +76,7 @@ MtcNode::MtcNode(const rclcpp::NodeOptions &options) : Node("engineer_mtc", opti
       create_publisher<moveit_msgs::msg::DisplayTrajectory>("~/display_planned_path", qos);
   runtime_.preview_pub_ =
       create_publisher<visualization_msgs::msg::MarkerArray>("~/preview_markers", qos);
+  runtime_.layout_pub_ = create_publisher<visualization_msgs::msg::MarkerArray>("~/layout_markers", qos);
   feedback_->clearPreview();
   runtime_.vision_sub_ = create_subscription<MtcRuntime::Frame>(
       target_settings.pose_topic + "/session", rclcpp::QoS(1).reliable(),

@@ -1,7 +1,8 @@
 #pragma once
 #include <engineer_msg/msg/vision_frame.hpp>
 
-#include "vision_core/pose_constraints.hpp"
+#include "vision_core/mineral_layout.hpp"
+#include <engineer_msg/msg/mineral_layout.hpp>
 #include "vision_core/registration.hpp"
 #include <geometry_msgs/msg/pose_array.hpp>
 #include <rclcpp/rclcpp.hpp>
@@ -17,7 +18,7 @@
 namespace icp_registration
 {
 using vision_core::PointCloud;
-using vision_core::PoseConstraints;
+using Layout = engineer_msg::msg::MineralLayout;
 using vision_core::RegistrationConfig;
 class IcpRegistrationNode : public rclcpp::Node
 {
@@ -31,7 +32,12 @@ class IcpRegistrationNode : public rclcpp::Node
   void checkTimeout();
   bool fresh(const builtin_interfaces::msg::Time& stamp) const;
   RegistrationConfig config_;
-  std::unique_ptr<PoseConstraints> constraints_;
+  void processLayout(const geometry_msgs::msg::PoseArray& raw, unsigned samples,
+                     const Eigen::Isometry3d& to_base, const vision_core::Projection& view);
+  vision_core::LayoutWindow window_;
+  vision_core::LayoutSettings layout_;
+  std::string base_frame_;
+  rclcpp::Publisher<Layout>::SharedPtr layout_pub_;
   std::string target_frame_, camera_frame_;
   double max_data_age_{1.5};
   bool publish_tf_{true}, log_debug_{true};
@@ -44,10 +50,10 @@ class IcpRegistrationNode : public rclcpp::Node
   vision_msgs::msg::Detection2DArray::ConstSharedPtr detections_;
   std::mutex detections_mutex_;
   rclcpp::CallbackGroup::SharedPtr detection_group_;
-  PointCloud::Ptr source_;
+  std::unique_ptr<vision_core::RegistrationModel> model_;
   sensor_msgs::msg::PointCloud2::ConstSharedPtr source_message_;
   Eigen::Matrix4f ply_to_energy_{Eigen::Matrix4f::Identity()};
-  std::vector<Eigen::Matrix4f> last_transforms_;
+  std::vector<std::optional<Eigen::Matrix4f>> last_transforms_;
   std::unique_ptr<tf2_ros::Buffer> tf_buffer_;
   std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
   std::shared_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;

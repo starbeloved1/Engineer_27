@@ -23,30 +23,30 @@ icp_registration:
     max_corr_dist: 0.02 # 最大对应距离 2 cm
     min_points: 80 # ROI 提取和过滤后的观测点下限  
     sor_mean_k: 20 
-    sor_std_mul: 0.8 # SOR 筛选阈值
+    sor_std_mul: 2.0 # SOR 筛选阈值
     max_range: 0.8 # 相机到点的欧氏距离< x m
     bbox_shrink_ratio: 0.0
-    use_prev_init: true # 是否使用上次成功的revc与tevc作为初值
-    fitness_threshold: 0.92 
-    max_fitness_score: 0.01
+    use_prev_init: true # 锁框后复用同一框上次成功的配准结果
+    # 观测点到 CAD 的验收初值，待实拍标定。距离单位 m。
+    inlier_distance: 0.012
+    max_registration_rmse: 0.007
+    min_inlier_ratio: 0.55
+    min_axis_coverage: 0.5 # 模型 Z 轴有点分段中，被内点覆盖的比例
+    min_direction_gap: 0.0002 # 相反方向截断 RMSE 差小于此值时，单矿拒绝该帧
     publish_tf: true
     log_debug: true
     log_every_n: 10
     centroid_init: true
-    flip_initial_direction: true # 首次是否绕模型 X 轴翻转 180°
-    use_hexagon_prior: true # 是否开启六矿布局先验
+    flip_initial_direction: true # 回退初值是否绕模型 X 轴翻转 180°
+    base_frame: base_link # 取矿业务输出，须与 MTC robot.base_frame 一致
+    # 仅多矿采集请求启用布局求解
     hexagon_vertex_count: 6
     hexagon_min_observations: 3
-    hexagon_nominal_radius: 0.0 # m，0表示由观测估计，可填入具体半径数值
-    hexagon_radius_tolerance: 0.03 # m
-    hexagon_snap_max_distance: 0.04 # m，槽位吸附门限
-    hexagon_snap_gain: 0.8 # 槽位吸附权重
-    hexagon_state_smoothing: 0.35 # 新观测权重
-    force_outward_z_axis: true # 修正z轴朝向
-    enforce_z_axis_angle_constraint: true # 修正z轴角度
-    z_axis_angle_constraint_gain: 1.0 # 修正比例
-    z_axis_angle_max_deviation_deg: 180.0 
-    target_frame: camera_link # 后续可改base_link
+    hexagon_nominal_radius: 0.0 # m，0 表示由观测估计
+    layout_max_residual: 0.015 # 单矿位置残差上限，m
+    layout_max_axis_deg: 25.0 # 轴线误差上限，忽略正负
+    layout_stability: 0.01 # 窗口内对应矿位最大偏移，m
+    target_frame: camera_link # ICP 求解和调试话题
 
     max_data_age: 1.5 
     input_reliability: reliable 

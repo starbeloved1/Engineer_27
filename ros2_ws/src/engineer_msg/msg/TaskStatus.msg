@@ -32,3 +32,9 @@ uint8 hardware_mode
 bool vision_ready
 uint16 samples
 uint16 samples_required
+
+uint8 WAITING_STORAGE=10
+bool multi_target
+uint8 pick_index
+uint8 pick_total
+uint8 target_id

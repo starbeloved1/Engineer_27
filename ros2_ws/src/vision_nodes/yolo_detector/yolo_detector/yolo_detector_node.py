@@ -239,10 +239,14 @@ class YoloDetector(Node):
                         boxes.xyxy.numpy(), boxes.conf.numpy(), boxes.cls.numpy()):
                     self.append_detection(detections, message.header, xyxy,
                                           str(int(class_id)), confidence)
+        # 锁住整组框及其顺序。数组下标是本轮 ROI 编号，与六矿物理编号无关。
+        samples = self.session.layout_samples
+        minimum = 3 if samples else 1
         if (self.locked_detections is None and self.session.eligible(message.header)
-                and detections.detections):
+                and len(detections.detections) >= minimum):
+            tag = f'layout:{samples}' if samples else 'locked'
             for detection in detections.detections:
-                detection.id = f'locked:{self.session.token}'
+                detection.id = f'{tag}:{self.session.token}'
             self.locked_detections = deepcopy(detections.detections)
             self.locked_image_shape = shape
 

@@ -17,8 +17,8 @@ const std::array<const char *, 8> service_names{
     "plan", "plan_manual", "plan_place", "execute", "next_stage", "cancel", "replay", "start"};
 const std::array<const char *, 8> button_names{
     "规划", "手动目标规划", "持矿存车规划", "执行", "下一阶段", "取消任务", "重播规划（仅预览）", "启动"};
-const std::array<const char *, 10> phase_names{
-    "空闲", "规划中", "规划就绪", "执行中", "等待下一阶段", "成功", "失败", "已取消", "等待锁框", "视觉采样"};
+const std::array<const char *, 11> phase_names{
+    "空闲", "规划中", "规划就绪", "执行中", "等待下一阶段", "成功", "失败", "已取消", "等待锁框", "视觉采样", "等待存矿"};
 } // namespace
 
 MtcPanel::MtcPanel(QWidget *parent) : rviz_common::Panel(parent)
@@ -130,6 +130,9 @@ void MtcPanel::updateStatus(const Status &status)
   status_label_->setText(QString("%5 · 任务 %1 · 阶段 %2 · %3 · %4")
       .arg(static_cast<qulonglong>(status.task_id)).arg(status.stage)
       .arg(phase).arg(QString::fromStdString(status.execution_mode)).arg(task));
+  if (status.multi_target)
+    status_label_->setText(status_label_->text() + QString(" · 第 %1/%2 个 · 矿位 %3")
+        .arg(status.pick_index).arg(status.pick_total).arg(status.target_id));
   detail_label_->setText(QString("%1 · mode %2 · 视觉%3 · 采样 %4/%5\n%6")
       .arg(status.automatic ? "自动" : "手动").arg(status.hardware_mode)
       .arg(status.vision_ready ? "就绪" : "未就绪").arg(status.samples)
@@ -150,7 +153,7 @@ void MtcPanel::updateControls()
   const bool pending = std::any_of(commands_.begin(), commands_.end(),
       [](const Command &command) { return command.pending; });
   const bool working = status_.phase == Status::WAITING_TARGET ||
-      status_.phase == Status::SAMPLING || status_.phase == Status::PLANNING || status_.phase == Status::EXECUTING;
+      status_.phase == Status::WAITING_STORAGE || status_.phase == Status::SAMPLING || status_.phase == Status::PLANNING || status_.phase == Status::EXECUTING;
   const bool waiting = status_.phase == Status::WAITING_NEXT;
   const bool idle = status_received_ && !pending && !working && !waiting && status_.phase != Status::READY;
   const bool test = idle && !status_.automatic && status_.hardware_mode == 2;

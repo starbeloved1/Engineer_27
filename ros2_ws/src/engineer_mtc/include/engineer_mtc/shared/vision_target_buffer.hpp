@@ -1,5 +1,6 @@
 #pragma once
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <vector>
 #include <geometry_msgs/msg/pose_array.hpp>
@@ -7,20 +8,21 @@
 
 namespace engineer_mtc
 {
-// 只缓存当前下标对应的连续视觉观测；不跨漏检或方向翻转拼接样本。
+// 只缓存当前目标对应的连续视觉观测；不跨漏检或方向翻转拼接样本。
 class VisionTargetBuffer
 {
 public:
   /**
-   * @brief 缓存指定目标下标的连续有效观测。
+   * @brief 缓存指定目标的连续有效观测。
    * @param message 当前帧的矿位姿数组。
-   * @param index 目标在数组中的下标。
+   * @param index 取矿使用原始框号，兑矿使用位姿数组下标。
    * @param required 保留的最大样本数。
    * @param max_age 相邻观测允许的最大间隔，单位为秒。
+   * @param roi_ids 取矿位姿对应的原始框号，兑矿传空指针。
    * @note 无效或不连续观测会清空窗口，重复时间戳跳过。
    */
   void push(const geometry_msgs::msg::PoseArray &message, size_t index, size_t required,
-            double max_age);
+            double max_age, const std::vector<uint32_t> *roi_ids);
 
   /**
    * @brief 获取满足时效与数量要求的最新样本副本。

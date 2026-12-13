@@ -1,4 +1,6 @@
 uint64 token
+bool layout
+uint16 samples
 ---
 bool accepted
 string message
