@@ -120,7 +120,7 @@ MTC 参数现按 `robot`（模型、工具及公共运动缩放）、`scene`（�
 
 比赛入口 `./run.sh debug:=false` 使用包内 YAML。视觉监督器订阅 `/serial_driver/status`，mode 2 加载 YOLO、模型点云与 ICP，mode 3 加载关键点检测与 PnP，mode 1 或反馈失效时关闭业务视觉。切换时先等旧进程退出，保留共享相机、录像和控制节点。切换本身不会触发运动。独立调试的 `vision`、`pose` 模式仍直接启动指定视觉。
 
-`/vision_supervisor/status` 报告 STOPPED、STARTING、READY 或 FAILED。就绪需要模型及处理链路已经处理新鲜输入，可以暂时没有目标。切换期间和模型尚未就绪时拒绝任务，就绪后重新发指令。模拟与真实硬件共用模式反馈，自动任务还要求发送使能 `tx_enabled` 和有效控制权。
+`/vision_supervisor/status` 报告 STOPPED、STARTING、READY 或 FAILED。取矿 mode 2 以 YOLO 检测消息采集年龄和接收间隔不超过 2 秒判断就绪（`pick.detection_topic` 默认 `/vision/yolo/detections`、`pick.detection_max_age` 默认 2.0），可暂时没有检测框，不等待 ICP 位姿；比赛视觉监督器同样使用 2 秒 YOLO 时效。兑矿 mode 3 仍按原视觉业务帧判断就绪。切换期间和模型尚未就绪时拒绝任务，就绪后重新发指令。模拟与真实硬件共用模式反馈，自动任务还要求发送使能 `tx_enabled` 和有效控制权。
 
 | 启动时的 execution.automatic | 入口与流程 |
 | --- | --- |
@@ -140,9 +140,9 @@ ros2 service call /engineer_mtc/cancel std_srvs/srv/Trigger '{}'
 
 `start` 返回受理结果与 task_id。用该 ID 跟踪 WAITING_TARGET、SAMPLING、PLANNING、EXECUTING 和最终的 SUCCEEDED、FAILED、CANCELED，详情见 message。单次任务失败后不重试。控制模式或代次改变会取消任务。取消请求的返回仅表示已接收，停止结果以任务状态为准。取消不会自动松爪、回位或清除已附着的矿。
 
-空闲时两个检测器各自在所属模式持续实时推理。触发后 MTC 调用当前检测器的 `~/lock_target`，等待新图像产生锁定区域。取矿固定检测框并使用新点云，兑矿固定搜索区域并逐帧更新关键点及 PnP。原有 `PoseArray` 继续发布。MTC 使用在对应 `pose_topic` 后追加 `/session` 的 `VisionFrame`，只采纳本次锁框 token 下的连续有效位姿。单矿默认在 MTC 对 5 帧基座位姿求平均，兑矿保留逐帧转换到基座后平均。锁框、滤波预热与采样共享 `execution.target_wait_timeout`（默认 3 秒），规划另计。READY 和分步等待时保留锁框，终态通过 `~/unlock_target` 恢复实时检测。取矿使用 `model/best.pt`，单矿按 `pick.target_index` 选择原始检测框，不启用六矿约束。
+空闲时两个检测器各自在所属模式持续实时推理；取矿未锁框时不做点云过滤、PCA 或 ICP，不持续输出配准位姿／模型点云。触发后 MTC 调用当前检测器的 `~/lock_target`，等待新图像产生锁定区域。取矿在检测消息携带有效锁框 token 后才固定检测框并使用新点云运行 ICP，兑矿固定搜索区域并逐帧更新关键点及 PnP。原有 `PoseArray` 继续发布。MTC 使用在对应 `pose_topic` 后追加 `/session` 的 `VisionFrame`，只采纳本次锁框 token 下的连续有效位姿。单矿默认在 MTC 对 5 帧基座位姿求平均，兑矿保留逐帧转换到基座后平均。锁框、滤波预热与采样共享 `execution.target_wait_timeout`（默认 3 秒），规划另计。READY 和分步等待时保留锁框，终态通过 `~/unlock_target` 恢复实时检测；取矿解锁后停止 ICP 并清除上轮输出，计算中的旧代次结果不会继续发布。取矿使用 `model/best.pt`，单矿按 `pick.target_index` 选择原始检测框，不启用六矿约束。
 
-单矿至少检测到 1 个框、多矿至少 3 个框时，固定首个满足条件的整组框及其顺序。锁框期间相机和矿需保持相对静止。两种模式共用 ROI 提取、滤波和配准。仅在同一锁框代次内复用该框最近一次通过验收的 ICP 结果。没有可用初值或初值配准失败时，默认尝试 PCA 主轴正反两个方向，选误差最小的合格解。主轴不明显或两次均失败时回退到原有初始化，`flip_initial_direction` 仅影响回退。
+单矿至少检测到 1 个框、多矿至少 3 个框时，固定首个满足条件的整组框及其顺序。锁框期间相机和矿需保持相对静止。两种模式共用 ROI 提取、滤波和配准。仅在同一锁框代次内复用该框最近一次通过验收的 ICP 结果。没有可用初值或初值配准失败时，默认尝试 PCA 主轴正反两个方向，选误差最小的合格解。主轴不明显、两次均失败或正反方向存在歧义时，回退到原有初始化重新运行 ICP，`flip_initial_direction` 仅影响回退。回退结果仍须通过几何验收。
 
 取矿 `VisionFrame.roi_ids` 与 `targets.poses` 逐项对应。其他框配准失败不会改变所选目标或中断其采样，所选框缺失时清空连续样本。框号只在同一锁框代次内有效，与六矿布局编号无关。兑矿的 `roi_ids` 为空，仍按位姿数组下标选取。
 
@@ -158,9 +158,11 @@ ros2 service call /engineer_mtc/cancel std_srvs/srv/Trigger '{}'
 | `min_axis_coverage` | 0.5 | 模型 Z 轴等分为 10 段，内点最近邻覆盖的段数占模型非空段数的最低比例 |
 | `min_direction_gap` | 0.0002 m | 两个合格解轴向相反时，分数差小于该值视为方向不确定 |
 
-日志中的 `rmse` 只看内点。`capped` 将所有观测点的最近邻距离截断到 `inlier_distance` 后计算 RMSE，用于选择误差较小的方向。`gap` 是两种相反朝向的截断 RMSE 差，单位均为 mm。仅当两种相反方向均通过几何验收时才有差值，其他情况（包括复用成功和固定初值回退）显示 -1。`accepted` 表示几何验收结果。若 `ambiguous=1`，单矿丢弃该观测且不缓存初值，多矿仍可用无符号轴线拟合。各项误差衡量点云贴合程度，不能代替实际抓取误差测量。
+日志中的 `rmse` 只看内点。`capped` 将所有观测点的最近邻距离截断到 `inlier_distance` 后计算 RMSE，用于选择误差较小的方向。`gap` 是两种相反朝向的截断 RMSE 差，单位均为 mm。仅当两种相反方向均通过几何验收时才有差值，其他情况（包括复用成功和固定初值回退）显示 -1。`accepted` 表示几何验收结果。若 PCA 正反方向存在歧义，则回退到原始初始化重新配准，以回退结果的几何验收决定是否输出，不再仅因 PCA 歧义跳过该矿。回退结果不继承 PCA 的 `ambiguous` 和 `direction_gap`，日志显示最终回退结果；单矿和多矿共用此策略。各项误差衡量点云贴合程度，不能代替实际抓取误差测量。
 
 `target_frame` 控制调试位姿、点云和物体 TF 的参考系。取矿业务统一由 `base_frame` 指定，替代旧的 `layout_frame`，需与 MTC 的 `robot.base_frame` 一致。单独启动视觉缺少手眼 TF 时仍可查看相机系调试输出，业务帧不就绪，不以最新变换替代采集时刻的变换。多矿采集时 `/session` 只传代次和就绪状态，位姿走 `/layout`。快照解锁后到任务结束前，MTC 不累计空闲预览样本。
+
+取矿链路的 ICP `max_data_age`、图像叠加 `overlay_cloud_max_age`、MTC `pick.max_target_age` 及 `execution.target_wait_timeout` 当前均为 3.0 秒。前三项分别限制输入／断流、点云与图像时间差及最新目标年龄；最后一项是锁框和连续取样的总等待时间，不是每帧单独等待 3 秒。修改后需重启相关节点；这次参数调整不改变 ICP 计算方式或超时判断逻辑。
 
 ## 手动与自动三矿
 

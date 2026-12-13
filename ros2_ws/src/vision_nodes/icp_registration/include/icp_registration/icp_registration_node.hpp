@@ -39,7 +39,7 @@ class IcpRegistrationNode : public rclcpp::Node
   std::string base_frame_;
   rclcpp::Publisher<Layout>::SharedPtr layout_pub_;
   std::string target_frame_, camera_frame_;
-  double max_data_age_{1.5};
+  double max_data_age_{3.0};
   bool publish_tf_{true}, log_debug_{true};
   int log_every_n_{10};
   size_t frame_count_{0};

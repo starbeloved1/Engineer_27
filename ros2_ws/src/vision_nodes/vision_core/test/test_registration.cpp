@@ -94,14 +94,20 @@ TEST(Registration, TinyPatchCannotPass)
   EXPECT_LT(result.axis_coverage, cfg.min_axis_coverage);
 }
 
-TEST(Registration, SymmetricBodyHasAmbiguousDirection)
+TEST(Registration, SymmetricBodyFallsBackToOriginalInitialization)
 {
   auto source = mineral();
   source->erase(std::remove_if(source->begin(), source->end(),
       [](const auto& point) { return std::abs(point.z) > .0251f; }), source->end());
-  const auto result = RegistrationModel(source).registerClouds(source, RegistrationConfig{});
-  ASSERT_TRUE(result.accepted);
-  ASSERT_TRUE(result.direction_gap);
-  EXPECT_TRUE(result.ambiguous);
+  RegistrationConfig config;
+  for (bool flip : {false, true})
+  {
+    config.flip_initial_direction = flip;
+    const auto result = RegistrationModel(source).registerClouds(source, config);
+    ASSERT_TRUE(result.accepted);
+    EXPECT_FALSE(result.ambiguous);
+    EXPECT_FALSE(result.direction_gap.has_value());
+    EXPECT_NEAR(result.transform(2, 2), flip ? -1. : 1., 1e-4);
+  }
 }
 }  // namespace

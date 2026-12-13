@@ -10,7 +10,7 @@
     "engineer_mtc": {
       "execution": {
         "automatic": false,
-        "target_wait_timeout": 3.0,
+        "target_wait_timeout": 10.0,
         "mode": "step"
       }
     },

@@ -59,6 +59,7 @@ MtcNode::MtcNode(const rclcpp::NodeOptions &options) : Node("engineer_mtc", opti
   target_ = std::make_unique<TargetProcessor>(*this, runtime_, *feedback_, *executor_,
                                               target_settings, exchange_target_settings);
   target_->subscribeLayout();
+  target_->subscribePickDetections();
   planner_ = std::make_unique<TaskPlanner>(*this, runtime_, *feedback_, *target_);
   task_manager_ = std::make_unique<TaskManager>(*this, runtime_, *feedback_, *target_, *planner_, *executor_);
   runtime_.tf_buffer_ = std::make_unique<tf2_ros::Buffer>(get_clock());

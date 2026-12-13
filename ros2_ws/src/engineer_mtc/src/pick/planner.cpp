@@ -40,10 +40,14 @@ TargetSettings readTargetSettings(rclcpp::Node &node)
 {
   using namespace parameters;
   TargetSettings settings;
+  settings.detection_topic = read(node, "pick.detection_topic", std::string("/vision/yolo/detections"));
+  settings.detection_max_age = positive(node, "pick.detection_max_age", 2.0);
+  if (settings.detection_topic.empty())
+    throw std::invalid_argument("pick.detection_topic 不能为空");
   settings.pose_topic = read(node, "pick.pose_topic", std::string("/vision/icp/object_poses"));
   settings.index = read(node, "pick.target_index", 0);
   settings.average_samples = read(node, "pick.target_average_samples", 5);
-  settings.max_age = positive(node, "pick.max_target_age", 1.5);
+  settings.max_age = positive(node, "pick.max_target_age", 3.0);
   settings.average_max_age = positive(node, "pick.target_average_max_age", 5.0);
   if (settings.index < 0 || settings.average_samples < 1 || settings.average_samples > 100)
     throw std::invalid_argument(

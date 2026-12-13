@@ -195,7 +195,7 @@ RegistrationResult RegistrationModel::registerClouds(const PointCloud::ConstPtr&
     const auto result = runIcp(target, config, previous);
     if (result.accepted) return result;
   }
-  // PCA 只确定轴线。主轴不明显或两种朝向均未通过时，回退到原始初值。
+  // PCA 只确定轴线。主轴不明显、两种朝向均未通过或方向有歧义时，回退到原始初值。
   if (target->size() < 3 || !config.centroid_init)
     return runIcp(target, config);
   Eigen::Vector4f a, b;
@@ -232,7 +232,7 @@ RegistrationResult RegistrationModel::registerClouds(const PointCloud::ConstPtr&
       best.ambiguous = gap < config.min_direction_gap;
     }
   }
-  return best.accepted ? best : runIcp(target, config);
+  return best.accepted && !best.ambiguous ? best : runIcp(target, config);
 }
 
 geometry_msgs::msg::Pose poseFromTransform(const Eigen::Matrix4f& transform)

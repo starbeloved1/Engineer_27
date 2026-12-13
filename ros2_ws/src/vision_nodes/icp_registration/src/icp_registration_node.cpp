@@ -113,7 +113,7 @@ IcpRegistrationNode::IcpRegistrationNode(const rclcpp::NodeOptions& options)
   ply_to_energy_.block<3, 1>(0, 3) =
       Eigen::Vector3d(energy_xyz[0], energy_xyz[1], energy_xyz[2]).cast<float>();
   target_frame_ = declare_parameter<std::string>("target_frame", "camera_link");
-  max_data_age_ = declare_parameter<double>("max_data_age", 1.5);
+  max_data_age_ = declare_parameter<double>("max_data_age", 3.0);
   publish_tf_ = declare_parameter<bool>("publish_tf", true);
   log_debug_ = declare_parameter<bool>("log_debug", true);
   log_every_n_ = declare_parameter<int>("log_every_n", 10);
@@ -325,6 +325,14 @@ void IcpRegistrationNode::receiveCloud(const sensor_msgs::msg::PointCloud2::Cons
     window_.reset();
     token_ = token;
   }
+  // 空闲时仅保留检测／相机接收，不转换点云或运行 SOR、PCA、ICP。
+  // 解锁后清除上轮输出；mode 2 的就绪由 YOLO 消息时效决定。
+  if (!token)
+  {
+    if (output_active_ || last_input_) publishEmpty(header);
+    last_input_.reset();
+    return;
+  }
   if (!detections || !model_ || model_->cloud().empty() || camera_k_(2, 2) == 0 ||
       !fresh(message->header.stamp) ||
       !fresh(detections->header.stamp))
@@ -426,6 +434,7 @@ void IcpRegistrationNode::receiveCloud(const sensor_msgs::msg::PointCloud2::Cons
   ColorCloud roi_all, target_all;
   PointCloud raw_aligned_all, aligned_all;
   geometry_msgs::msg::PoseArray raw_poses, poses;
+  std::vector<geometry_msgs::msg::TransformStamped> object_transforms;
   raw_poses.header = poses.header = header;
   engineer_msg::msg::VisionFrame frame;
   // 只有锁框后的数组下标能跨帧使用。未配准过的框没有初值。
@@ -433,6 +442,10 @@ void IcpRegistrationNode::receiveCloud(const sensor_msgs::msg::PointCloud2::Cons
   if (reuse) last_transforms_.resize(detections->detections.size());
   for (size_t index = 0; index < detections->detections.size(); ++index)
   {
+    {
+      std::lock_guard<std::mutex> lock(detections_mutex_);
+      if (!detections_ || capture(*detections_).token != token) break;
+    }
     const auto& bbox = detections->detections[index].bbox;
     const double cx = bbox.center.position.x, cy = bbox.center.position.y;
     const double w = bbox.size_x * (1.0 - 2.0 * config_.bbox_shrink_ratio);
@@ -504,9 +517,26 @@ void IcpRegistrationNode::receiveCloud(const sensor_msgs::msg::PointCloud2::Cons
       transform.transform.translation.y = energy_pose.position.y;
       transform.transform.translation.z = energy_pose.position.z;
       transform.transform.rotation = energy_pose.orientation;
-      tf_broadcaster_->sendTransform(transform);
+      object_transforms.push_back(transform);
     }
   }
+  // 配准期间若已解锁或切换采集代次，丢弃正在计算的旧结果。
+  bool capture_changed;
+  {
+    std::lock_guard<std::mutex> lock(detections_mutex_);
+    capture_changed = !detections_ || capture(*detections_).token != token;
+  }
+  if (capture_changed)
+  {
+    ready_ = false;
+    last_transforms_.clear();
+    window_.reset();
+    last_input_.reset();
+    publishEmpty(header);
+    return;
+  }
+  if (tf_broadcaster_ && !object_transforms.empty())
+    tf_broadcaster_->sendTransform(object_transforms);
   roi_pub_->publish(cloudMessage(roi_all, header));
   target_pub_->publish(cloudMessage(target_all, header));
   raw_aligned_pub_->publish(cloudMessage(raw_aligned_all, header));

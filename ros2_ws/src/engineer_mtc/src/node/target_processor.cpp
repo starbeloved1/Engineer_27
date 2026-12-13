@@ -165,6 +165,15 @@ bool TargetProcessor::ready(uint8_t mode)
   if (mode != 2 && mode != 3) return false;
   if (runtime_.supervised_ && runtime_.ready_mode_ != mode) return false;
   std::lock_guard<std::mutex> lock(runtime_.input_mutex_);
+  if (mode == 2)
+  {
+    if (!detections_) return false;
+    const double age = (node_.now() - rclcpp::Time(detections_->header.stamp)).seconds();
+    return age >= -.1 && age <= pick_.settings.detection_max_age &&
+           std::chrono::duration<double>(std::chrono::steady_clock::now() - detections_received_).count()
+               <= pick_.settings.detection_max_age &&
+           runtime_.lock_[0]->service_is_ready() && runtime_.unlock_[0]->service_is_ready();
+  }
   auto &input = mode == 2 ? pick_ : exchange_;
   return input.ready && input.latest &&
          (node_.now() - rclcpp::Time(input.latest->header.stamp)).seconds() <= input.settings.max_age &&
@@ -214,6 +223,18 @@ void TargetProcessor::release()
   {
     RCLCPP_WARN(node_.get_logger(), "视觉解锁请求失败: %s", e.what());
   }
+}
+
+void TargetProcessor::subscribePickDetections()
+{
+  detection_sub_ = node_.create_subscription<vision_msgs::msg::Detection2DArray>(
+      pick_.settings.detection_topic, rclcpp::QoS(1).reliable(),
+      [this](vision_msgs::msg::Detection2DArray::ConstSharedPtr message)
+      {
+        std::lock_guard<std::mutex> lock(runtime_.input_mutex_);
+        detections_ = message;
+        detections_received_ = std::chrono::steady_clock::now();
+      });
 }
 
 void TargetProcessor::subscribeLayout()

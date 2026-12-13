@@ -2,6 +2,7 @@
 #include <engineer_msg/msg/mineral_layout.hpp>
 #include "engineer_mtc/node/mtc_runtime.hpp"
 #include "engineer_mtc/shared/vision_target_buffer.hpp"
+#include <vision_msgs/msg/detection2_d_array.hpp>
 
 namespace engineer_mtc
 {
@@ -16,6 +17,8 @@ struct TargetSettings
   int average_samples;
   double max_age;
   double average_max_age;
+  std::string detection_topic;
+  double detection_max_age{2.0};
 };
 
 enum class TargetSource
@@ -45,6 +48,7 @@ public:
   using Layout = engineer_msg::msg::MineralLayout;
   Layout::ConstSharedPtr prepare(uint8_t mode, bool batch = false);
   void subscribeLayout();
+  void subscribePickDetections();
   void release();
   void updateVision(MtcRuntime::Frame::ConstSharedPtr message,
                     TargetSource source = TargetSource::Pick);
@@ -76,6 +80,9 @@ private:
   Input pick_, exchange_;
   Layout::ConstSharedPtr layout_;
   rclcpp::Subscription<Layout>::SharedPtr layout_sub_;
+  rclcpp::Subscription<vision_msgs::msg::Detection2DArray>::SharedPtr detection_sub_;
+  vision_msgs::msg::Detection2DArray::ConstSharedPtr detections_;
+  std::chrono::steady_clock::time_point detections_received_{};
   std::optional<geometry_msgs::msg::PoseStamped> snapshot_;
   std::optional<TargetSource> preview_source_;
 };

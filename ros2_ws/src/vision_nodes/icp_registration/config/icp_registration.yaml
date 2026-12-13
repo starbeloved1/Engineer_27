@@ -24,7 +24,7 @@ icp_registration:
     min_points: 80 # ROI 提取和过滤后的观测点下限  
     sor_mean_k: 20 
     sor_std_mul: 2.0 # SOR 筛选阈值
-    max_range: 0.8 # 相机到点的欧氏距离< x m
+    max_range: 1.0 # 相机到点的欧氏距离< x m
     bbox_shrink_ratio: 0.0
     use_prev_init: true # 锁框后复用同一框上次成功的配准结果
     # 观测点到 CAD 的验收初值，待实拍标定。距离单位 m。
@@ -32,7 +32,7 @@ icp_registration:
     max_registration_rmse: 0.007
     min_inlier_ratio: 0.55
     min_axis_coverage: 0.5 # 模型 Z 轴有点分段中，被内点覆盖的比例
-    min_direction_gap: 0.0002 # 相反方向截断 RMSE 差小于此值时，单矿拒绝该帧
+    min_direction_gap: 0.0002 # 相反方向截断 RMSE 差小于此值时，回退原始初始化重新配准
     publish_tf: true
     log_debug: true
     log_every_n: 10
@@ -48,5 +48,5 @@ icp_registration:
     layout_stability: 0.01 # 窗口内对应矿位最大偏移，m
     target_frame: camera_link # ICP 求解和调试话题
 
-    max_data_age: 1.5 
+    max_data_age: 3.0
     input_reliability: reliable 
