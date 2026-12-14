@@ -23,7 +23,8 @@
 
 ## 2026-12-14 取矿实现与验证边界
 
-- main 工作区整合 jetson bdbcef2 的按需 ICP 和就绪判断，保留独立配置，参见 [调试指南](MULTI_PICK.md)。包内硬件默认 mock，取矿默认多矿手动分步，config/1.json 保留 10 秒采样对照，single_pick_step.json 单矿、multi_pick_step.json 三矿分步、multi_pick.json 三矿自动均为 5 秒采样。YOLO 就绪 1 秒，ICP 和业务目标时效 2 秒，叠加 1.5 秒，max_range 1 m，icp_workers 默认 3。
+- 用户确定今晚测试顺序：单矿视觉 → 单矿 MTC → 多矿视觉 → 多矿 MTC。按此顺序推进，分别记录视觉采样／位姿、规划预览及执行结果；本条仅为测试安排，不表示任何一项已在今晚验证通过，不据此推断已连接真实下位机或授权启动运动。
+- main 工作区整合 jetson bdbcef2 的按需 ICP 和就绪判断，保留独立配置，参见 [调试指南](MULTI_PICK.md)。包内硬件默认 mock，今晚现场配置调整后包内取矿默认单矿手动分步，config/1.json 显式启用多矿、采样等待 5 秒，single_pick_step.json 单矿、multi_pick_step.json 三矿分步、multi_pick.json 三矿自动均为 5 秒采样。YOLO 就绪 1 秒，ICP 和业务目标时效 2 秒，叠加 1.5 秒，max_range 1 m，icp_workers 默认 3。
 - 视觉锁框 token 与任务监控分开。单矿、多矿保存快照即释放。单矿固定接近方向，多矿 0°、±10°、±20°、±30°，每方向最多 20 次 IK 搜索，先验证接近和拔离，再按确切关节构型规划，每构型最多 2 条独立路径、20 条完整候选、单颗 10 秒预算。保留两段总代价评分。RViz「MTC 控制」新增视觉与规划诊断页签。
 - 视觉节点在 /vision/icp/object_poses/diagnostics 发布 IcpDiagnostics（含每框 IcpRoiDiagnostics），与日志抽样分离，过滤后空点云跳过 PCL 变换。TaskStatus.vision_token 保留到下一任务，供面板匹配本轮采样，在多矿换矿时保留视觉结果。/engineer_mtc/pick_diagnostics 的 PickDiagnostics 以 task_id 和 pick_index 匹配，包含关节名、耗时、轨迹指标及部分诊断样例。两个诊断话题均 reliable + transient_local，深度 1。两机需同步重建和重启。验证覆盖 Qt 离屏页签、规划搜索、关闭逐帧日志时合成点云 1/2/3 线程、空框与缺失 TF、合成点云三矿自动模拟及两轮模拟存矿。未验证 Jetson 实拍和实机。
 - 取矿后续 FixedState 使用与阶段相同的宽松 ACM，基准碰撞对只记录。笛卡尔 IK 原始点在时间参数化前检查相对倍率（当前 YAML 为 4.0，必须写浮点数，代码回退值 2.5）和绝对 10°，保留串口范围校验。均未验证实际机械限位、邻矿干涉或实机安全。早期记录中的 PCA 双向、3 秒采样、旧默认硬件和先 OMPL 后求解仅适用于历史版本。
@@ -31,6 +32,9 @@
 
 ## 现场记录复盘（2026-12-14）
 
+- 用户要求将 logs 纳入 Git，保留两轮现场记录及 latest 相对符号链接；仅忽略运行期清理锁 logs/.cleanup。记录器既有 500 MB 历史清理策略不变，需要长期保存的记录可从 Git 历史恢复。
+- 今晚多矿批次 `logs/20261214_213444_517194` 已结束：实拍视觉＋模拟硬件 mode 2、手动 step，task_id=1 按 1→2→4 完成三矿九阶段，终态 SUCCEEDED、第三矿保持场景附着，两轮模拟存矿交接各约 1 秒且清零／发送使能恢复齐全。布局五帧约 1.12 秒、三个 ROI 共 15 次 ICP 全部通过，最终半径约 147.96 mm、拟合误差约 2.94 mm，直接观测 1/2/5，取用的 4 为推算位。逐矿规划约 6.93/4.30/4.63 秒，各 20 个完整候选，选中角度 -10/-10/+10°，预抓取绕行比约 1.115/1.073/1.087，直线段原始关节最大步长约 4.01/1.06/1.09°。记录无丢事件；这证明本轮实拍布局接入及三矿模拟执行／存矿流程跑通，不证明真实夹持、MCU、邻矿避碰或推算位精度。首矿后续失败较多（25 次夹紧或拔离、6 次跳变），最终仍有完整候选；基准 base_link/link_2 接触仍被记录。前一单矿批次结束时仍为 READY，记录器标 interrupted，无单矿执行完成证据。本轮只读复盘并更新约定，未修改运行参数或触发运动。
+- 今晚首轮记录 `logs/20261214_212121_242401`：实拍取矿视觉配合模拟硬件（mode 2、七关节初始零位），task_id=1 为单矿手动 step，选原始框 0。五帧均通过 ICP，锁框至采齐约 0.89 秒，规划约 3.22 秒，生成 8 个完整候选，选中 #5，预抓取 TCP 绕行比约 1.038。读取时状态为 READY、stage=0，无执行记录，不能标为单矿动作完成或多矿验证通过。五帧位置最大两两差约 3.91 mm，完整姿态最大两两角差约 4.39°；这些是短窗口重复性，不是实物定位精度。拒绝样例包含拔离原始 IK 约 180° 跳变和串口范围越界；基准 ACM 的 base_link/link_2 接触仍有记录，规划成功不证明真实无干涉。本轮仅分析记录，未触发规划／执行或修改算法参数。
 - `run.sh` 默认启用独立包 `diagnostic_recorder`，同工作区同域共享进程。详见 [自动诊断记录](MULTI_PICK.md#自动诊断记录)。接口新增 PickCandidate、PickDirection，PickDiagnostics 携带本轮 vision_token、各方向统计和完整候选。更新两端消息并重建。
 - 用户让分析车上记录时先读 `logs/latest/summary.json` 和 metadata.json，确认批次、commit、模拟标志与 dropped_events，然后按索引读取每个异常任务的 summary.json。用 parameters.yaml 和对应时间的参数快照，不能直接用当前源码配置推断当时参数。按 vision_token、task_id、pick_index 对齐。比较正常与异常任务的 icp、layout、planning、candidates_N、hardware、storage、joints 和批次 warnings。每矿规划统计取最后快照，不能累加。无任务时可查 detections 和 capture_token_*。默认不留原始图像、点云。历史超过 500 MB 自动清理最旧已结束批次。
 - 本机验证覆盖 ROS 隔离域合成点云三矿模拟、记录回读、模拟双启动器交接与运行时参数变化、离屏面板和缩小限额的历史清理。Jetson 性能、长时间写盘和实车尚未验证。

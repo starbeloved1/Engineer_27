@@ -26,7 +26,7 @@ engineer_mtc:
     pick:
       detection_topic: /vision/yolo/detections
       detection_max_age: 1.0 # 开始规划前只检查 YOLO 消息采集／接收时效，s
-      multi_target: true # mode 2 多矿，手动可预览，执行需存矿协议
+      multi_target: false # mode 2 多矿，手动可预览，执行需存矿协议
       pick_order: [1, 2, 4] # 初始画面顶部为 0，顺时针
       storage_timeout: 10.0 # s，包含交还控制器
       pose_topic: /vision/icp/object_poses # 物体原点／轴向为 URDF energy_link，header 指定表达参考系

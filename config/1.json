@@ -11,7 +11,7 @@
       "pick": {"multi_target": true},
       "execution": {
         "automatic": false,
-        "target_wait_timeout": 10.0,
+        "target_wait_timeout": 5.0,
         "mode": "step"
       }
     },
