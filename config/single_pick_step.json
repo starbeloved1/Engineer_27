@@ -1,0 +1,12 @@
+{
+  "debug": true,
+  "mode": "mtc",
+  "use_rviz": true,
+  "parameters": {
+    "engineer_mtc": {
+      "execution": {"automatic": false, "mode": "step", "target_wait_timeout": 5.0},
+      "pick": {"multi_target": false, "target_index": 0}
+    },
+    "serial_driver": {"use_mock_hardware": true, "mock_mode": 2}
+  }
+}

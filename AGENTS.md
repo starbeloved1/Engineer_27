@@ -1,6 +1,6 @@
 # Engineer_27 协作约定
 
-最后更新：2026-12-13。
+最后更新：2026-12-14。
 
 ## 当前目标与功能状态
 
@@ -17,12 +17,28 @@
 
 - “已有代码”“可用”“验证通过”必须区分。README、服务入口或预留模式不能证明功能可用。
 - 单矿视觉取矿已完成是用户确认的项目进展，不代表本次会话已重新进行实机验证，也不等于完整取兑系统完成。
+
 - 不将放矿作为兑矿开发的前置条件，不因已有放矿代码而主动修复或扩展。兑矿子任务可按需要明确“能量单元已夹持”等输入条件。
 - 单矿与多矿共用检测和 ICP。仅多矿采集请求启用三维布局求解，空间编号独立于检测下标。
+
+## 2026-12-14 取矿实现与验证边界
+
+- main 工作区整合 jetson bdbcef2 的按需 ICP 和就绪判断，保留独立配置，参见 [调试指南](MULTI_PICK.md)。包内硬件默认 mock，取矿默认多矿手动分步，config/1.json 保留 10 秒采样对照，single_pick_step.json 单矿、multi_pick_step.json 三矿分步、multi_pick.json 三矿自动均为 5 秒采样。YOLO 就绪 1 秒，ICP 和业务目标时效 2 秒，叠加 1.5 秒，max_range 1 m，icp_workers 默认 3。
+- 视觉锁框 token 与任务监控分开。单矿、多矿保存快照即释放。单矿固定接近方向，多矿 0°、±10°、±20°、±30°，每方向最多 20 次 IK 搜索，先验证接近和拔离，再按确切关节构型规划，每构型最多 2 条独立路径、20 条完整候选、单颗 10 秒预算。保留两段总代价评分。RViz「MTC 控制」新增视觉与规划诊断页签。
+- 视觉节点在 /vision/icp/object_poses/diagnostics 发布 IcpDiagnostics（含每框 IcpRoiDiagnostics），与日志抽样分离，过滤后空点云跳过 PCL 变换。TaskStatus.vision_token 保留到下一任务，供面板匹配本轮采样，在多矿换矿时保留视觉结果。/engineer_mtc/pick_diagnostics 的 PickDiagnostics 以 task_id 和 pick_index 匹配，包含关节名、耗时、轨迹指标及部分诊断样例。两个诊断话题均 reliable + transient_local，深度 1。两机需同步重建和重启。验证覆盖 Qt 离屏页签、规划搜索、关闭逐帧日志时合成点云 1/2/3 线程、空框与缺失 TF、合成点云三矿自动模拟及两轮模拟存矿。未验证 Jetson 实拍和实机。
+- 取矿后续 FixedState 使用与阶段相同的宽松 ACM，基准碰撞对只记录。笛卡尔 IK 原始点在时间参数化前检查相对倍率（当前 YAML 为 4.0，必须写浮点数，代码回退值 2.5）和绝对 10°，保留串口范围校验。均未验证实际机械限位、邻矿干涉或实机安全。早期记录中的 PCA 双向、3 秒采样、旧默认硬件和先 OMPL 后求解仅适用于历史版本。
+- 本机验证覆盖 14 包构建、4 个 CTest 目标和 25 项 Python 测试、布局和配准、方向和跳变、Qt 离屏面板，Python 覆盖检测、按需 ICP、进程监督与私有 PTY。合成三矿点云用 1、2、3 个工作线程结果一致。隔离模拟覆盖完整三矿、普通和稀疏点云、单矿、兑矿、失败与取消。Jetson 性能、实拍精度、实机轨迹与真实 MCU 尚待复测。独立 plan_place 默认槽位曾因候选轨迹超出串口范围而失败，与多矿的两轮模拟握手分开记录。测试专用近端槽位 place_fixture 验证过存矿与回位，没有修改正式槽位或放宽 ±180° 校验。
+
+## 现场记录复盘（2026-12-14）
+
+- `run.sh` 默认启用独立包 `diagnostic_recorder`，同工作区同域共享进程。详见 [自动诊断记录](MULTI_PICK.md#自动诊断记录)。接口新增 PickCandidate、PickDirection，PickDiagnostics 携带本轮 vision_token、各方向统计和完整候选。更新两端消息并重建。
+- 用户让分析车上记录时先读 `logs/latest/summary.json` 和 metadata.json，确认批次、commit、模拟标志与 dropped_events，然后按索引读取每个异常任务的 summary.json。用 parameters.yaml 和对应时间的参数快照，不能直接用当前源码配置推断当时参数。按 vision_token、task_id、pick_index 对齐。比较正常与异常任务的 icp、layout、planning、candidates_N、hardware、storage、joints 和批次 warnings。每矿规划统计取最后快照，不能累加。无任务时可查 detections 和 capture_token_*。默认不留原始图像、点云。历史超过 500 MB 自动清理最旧已结束批次。
+- 本机验证覆盖 ROS 隔离域合成点云三矿模拟、记录回读、模拟双启动器交接与运行时参数变化、离屏面板和缩小限额的历史清理。Jetson 性能、长时间写盘和实车尚未验证。
 
 ## 交流与持续维护
 
 - 默认使用中文。讨论功能时先说明对象、动作、输入输出和模块职责，再解释技术实现；从已有机械臂规划知识和可运行的小实验衔接视觉概念。
+- 开始任务时先阅读当前工作区的本文件；用户于 2026-12-13 再次要求及时更新，后续功能状态、测试环境和技术决策改变时，在同一任务内同步维护。
 - 运算平台：用户于 2026-12-02 说明使用 Jetson Nano；具体为原版 Nano 还是 Orin Nano、内存及 JetPack／CUDA／TensorRT 版本尚待确认，部署前核对，不能默认套用较新 Orin 的环境。
 - **随工作进展同步更新本文件**：用户确认功能状态、调整优先级或作出技术决策，以及实现改变入口、接口或模块职责时，在同一任务中更新相关条目与日期，不等用户再次提醒。
 - 更新时区分用户确认、代码已有、离线验证与实机验证；未做的验证如实记录，不能凭代码合入就宣称完成。
@@ -39,6 +55,7 @@
 - `ros2_ws/src/camera_driver/`：用户于 2026-12-02 要求独立出的共享相机／录像分组，与 `vision_nodes/`、`pose_solver/` 并列。内部保留 `camera_driver` 和 `video_recorder` 两个 ROS 包，分别位于同名子目录，分组本身不是包。两条视觉流程共用相机图像、内参、相机 TF 与录像，不复制相机驱动。
 - `ros2_ws/src/vision_nodes/`：取矿检测、模型点云、配准和公共视觉库的功能分组目录，相机／录像已移至并列的 `camera_driver/` 分组。各子包职责以源码和配置为准。
 - 相机共享配置现位于 `ros2_ws/src/camera_driver/camera_driver/config/camera.yaml`。迁移不改变包名、节点名、话题、图像参数和录像行为，`camera_config` 与 JSON 录像参数覆盖仍沿用现有入口。
+- 2026-12-13 本车切换 main 后构建遇到旧目录缓存：camera_driver 的 CMake 缓存及 video_recorder 的构建链接仍指向已删除的 vision_nodes 下旧路径。已将这两个包原有 build/install 目录移至 `.cache/build_migration/` 的时间戳备份中，供下次构建重新生成；保留源码和其他包产物，本轮未代用户重编，修复后的构建结果待确认。
 - 用户于 2026-12-02 要求录像改为旁路：`run.sh` 中 `video_recorder` 只加入统一清理列表，不加入核心退出监测列表。录像正常／异常退出不停止主链路；核心 launch 退出、Ctrl+C 或总入口退出时仍统一关闭录像。适用于取矿、兑矿和比赛组合；仅启动录像时随其自身结束。录像 launch 的 Shutdown 仅结束自身旁路 launch，不触发核心停机。
 - 旁路验证：录像包构建通过；18 项隔离替身进程测试通过，覆盖录像退出码 0／7／SIGKILL、各模式核心故障、Ctrl+C 统一退出及仅录像运行；未启动真实相机、串口或机械臂。回归入口为 `tools/internal/tests/test_run_supervision.py`。
 - 2026-12-02 相机分组迁移验证：两个包构建通过，迁移的 13 个源码／配置文件哈希一致；两条视觉流程配置合并、安装资源与启动参数解析通过；合成 RGB 图像录制并回读 12 帧 MP4，验证新位置的录像目录解析、30 FPS 配置读取、尺寸及通道转换。未启动真实相机、串口或机械臂，不替代车测。
@@ -55,7 +72,7 @@
 - 2026-12-05 按用户要求统一正常碰撞规则到阶段内：pick/place 的 task.cpp 每个业务阶段自行放行、运动、恢复，存矿阶段保留槽内矿与车体的必要接触许可。任务 execution 不再写碰撞矩阵；公共 TaskPlanner 不再剥离阶段解的 ACM，删除 keep_solution_acm 分支，正常执行直接应用所选解的场景更新。共享 collisionUpdate 只提供支持双向传播的许可节点，不引入端点碰撞检查，运动仍由原求解器检查；具体接触对仍由任务定义。公共 TaskExecutor 执行前读取实际 ACM，仅在失败／取消且停止已确认后回滚，停止未确认或恢复失败则阻止后续任务。原运动调用、参数、许可范围、规划选解和模式门控不变。
 - 本轮碰撞统一验证：engineer_mtc 构建通过；临时目录中的 12 项 C++ 离线检查通过，覆盖阶段解保留许可、空／机器人默认项矩阵恢复、Connect 双向传播与跨阶段监控、真实任务工厂阶段边界、自动／分步、失败／取消回滚、停止未确认和恢复失败。独立 ROS 进程的 7 个服务与 place 附着入口检查通过；运动原语调用与参数经源码对照一致。临时检查未恢复被外部删除的 tests；未进行真实控制器、完整机器人规划执行或实机验证。
 - 2026-12-05 参数归属整理阶段（当时未实现 exchange）：`engineer_mtc.yaml` 使用 `robot`（规划组／参考系／TCP 标定）、`scene`（矿 ID／URDF）、`execution`（模式／反馈时效）、`pick`、`place` 命名空间。公共配置由节点读取；pick/place 的 planner.cpp 各自声明、校验并读取本业务动作参数，每次规划得到独立 Settings 值，再传给 task.cpp。启动时也调用同一读取函数校验配置；输入订阅／连续取样参数由 pick planner 读取后传入 TargetProcessor，随节点启动固定。机器人与场景资源同样随启动固定，已有计划不随参数修改而改变。
-- 原 shared/task_settings.hpp 已删除；shared/motion_settings.hpp 只定义 RobotSettings、MotionSettings。业务 Settings 分别放在 pick/task.hpp、place/task.hpp；shared 不读取业务参数，不保存拔矿／存矿等字段。node/parameters.hpp 提供 ROS 参数读取、校验及按业务前缀读取通用运动配置的辅助函数。contactIK 明确接收候选数，不再通过 bool pick 识别业务；2026-12-12 起，pick、place、exchange 的 Planner 各自读取 max_task_solutions（1～64，依次默认 20、8、20），逐次传给 MtcSolver::solve。此上限与 max_ik_solutions、OMPL planning_attempts 独立。共享场景资源提供固定 objectId，存矿执行策略保存所选计划的 stored ID。
+- 原 shared/task_settings.hpp 已删除；shared/motion_settings.hpp 只定义 RobotSettings、MotionSettings。业务 Settings 分别放在 pick/task.hpp、place/task.hpp；shared 不读取业务参数，不保存拔矿／存矿等字段。node/parameters.hpp 提供 ROS 参数读取、校验及按业务前缀读取通用运动配置的辅助函数。contactIK 明确接收候选数，不再通过 bool pick 识别业务；place 和 exchange 仍读取 max_task_solutions（1～64，默认 8、20），传给 MtcSolver::solve。pick 自 2026-12-14 由外层搜索管理 max_pick_candidates，固定子任务只取一个解。此上限与 max_ik_solutions、OMPL planning_attempts 独立。共享场景资源提供固定 objectId，存矿执行策略保存所选计划的 stored ID。
 - YAML 原有 36 个参数值已按新归属迁移，原公共运动参数分别填入 pick/place，之后可独立调整；六个阶段的运动与碰撞逻辑未变。模拟 pick_demo.yaml、config/1.json 和根 README 同步迁移；JSON 参数覆盖递归校验、合并分组，保留未覆盖字段。ROS CLI 使用点号名，如 pick.pregrasp_distance、execution.mode。2026-12-06 按用户要求删除旧扁平参数的专用检测与迁移报错及相关说明，仅保留当前参数的类型、数值范围和模式校验，不增加旧名称兼容层；engineer_mtc 构建与差异检查通过。
 - 本轮参数整理验证：engineer_mtc 构建通过；18 项临时 C++ 离线检查通过（含上轮碰撞／执行回归，以及参数隔离、快照、原默认值与真实 YAML、非法值校验、显式 IK 上限），9 个启动配置场景通过。36 项原 YAML 数值对照与 6 个阶段函数体经参数引用归一化后对照一致；独立 ROS 节点验证默认＋演示 YAML 的参数叠加、7 个服务与 place 附着检查。未恢复已删除的包内 tests 或空 README，未启动真实硬件，未进行完整机器人规划执行或实机验证。
 - 当前计划 `ExecutionPlan` 拥有任务类型、有序阶段列表、执行策略、预览和选中 MTC Task；阶段按构建时登记的 creator 对象提取，取消名称解析、六格数组与全局阶段范围。任务解的使用期覆盖执行／分步等待，替换前等待旧工作线程退出。
@@ -82,18 +99,37 @@
 ## 单目标自动化（2026-12-12）
 
 - 用户确定 mode 2 取单矿到拔离并保持夹持，mode 3 兑矿到前进夹紧。自动任务不存矿，存矿仅保留手动测试。默认 execution.automatic=false，统一 plan 依据新鲜串口 mode 分流，再 execute，execution.mode 仅手动模式生效。automatic=true 仅 start 一次触发连续规划执行，返回任务 ID，通过 task_status 看终态。双方允许 cancel、replay。原 plan_exchange 入口已移除。切换 mode 或控制代次会取消旧任务，不自动启动运动。
-- TargetProcessor 配合 vision_manager 在视觉 plan/start 后锁定目标，重新采集带本次 token 的位姿，默认 5 帧。等待目标、滤波预热和采样共用 3 秒，超时、失败、取消均不重试，终态解锁。READY、WAITING_NEXT 期间继续锁定。plan_manual 和 plan_place 仅限手动 mode 2 且不锁框。新增 VisionFrame、VisionStatus、TargetLock 服务，更新 TaskStatus 和 PoseDetectionArray，外部消费者需同步构建。旧 PoseArray 继续发布，MTC 输入改为 pose_topic 后附 /session。
+- TargetProcessor 配合 vision_manager 在视觉 plan/start 后锁定目标，重新采集带本次 token 的位姿，默认 5 帧。取矿默认 5 秒采集，取得快照立即解锁，兑矿按原流程在终态解锁。超时、失败、取消均不重试。plan_manual 和 plan_place 仅限手动 mode 2 且不锁框。新增 VisionFrame、VisionStatus、TargetLock 服务，更新 TaskStatus 和 PoseDetectionArray，外部消费者需同步构建。旧 PoseArray 继续发布，MTC 输入改为 pose_topic 后附 /session。
 - 比赛 debug=false 常驻共享相机、录像、Bridge、MTC 与控制链路。vision_manager 的监督器只启动当前 mode 的业务视觉进程，等旧组退出后再加载新组，未就绪立即拒绝视觉指令，需重新发起。调试 vision 和 pose 可独立运行。取矿默认改用仓库已有的 model/best.pt，两个检测包通过包内相对链接安装仓库模型，避免 symlink-install 在父目录创建额外资源。
 - 单目标自动化初版验证范围：14 包全量构建、21 项隔离检查通过。项目 MoveIt 模型、模拟串口和合成视觉会话下，两种业务均完成手动分步与自动连续规划执行，验证入口互斥、旧帧隔离、3 秒超时、取消、模式切换与规划无解退出。使用替身推理和合成图像、点云、内参验证实际 ROS 视觉进程 1→2→3→2→1 切换。未验证真实模型推理速度、实拍精度、Jetson 资源、实机运动或可靠夹持。具体命令见 README。
 - 2026-12-12 调度重构保留现有服务、消息、参数与动作语义。engineer_mtc 构建和 tools/internal/tests 的 21 项检查通过。另用临时 ROS 脚本、模拟串口、合成视觉帧和项目 MoveIt 模型验证 mode 2／3 手动分步与自动连续执行、采样超时、模式切换、取消解锁与重播，mode 3 另测手动连续和规划无解后重新发起。未验证实机、实际视觉推理或存矿运动。
 
 ## 六矿布局与手动、自动三矿（2026-12-13）
 
+- 2026-12-13 逐关节原始轨迹复核（同 task_id=3 目标）：不能直接关闭跳变检查。独立诊断中临时停用速度时间参数化，读取其重采样前的原始笛卡尔 IK 点；4 个非起点碰撞分支分成两类：分支 3／7 连续变化，约 5 mm 步长的单关节最大变化约 3.58／3.48 度，关节距离步长相对均值最大约 2.10 倍，因默认 1.5 截断；分支 4／8 在最后一步真实切换构型，按连续关节最短角差计算，关节 4／5／6 分别突变约 171／101／166 度，绝非仅跨正负 180 度的表示变化，需拒绝。时间参数化会将大跳变拆成许多小步，仅看最终采样点不足以排除 IK 跳变；前述“关闭过滤后完整解”不代表轨迹连续合理。后续应保留真实跳变拒绝，结合逐关节绝对步长审视相对阈值；本轮仅诊断和文档更新，未修改运行参数、项目算法或触发实际任务／执行。仍使用本地简化矿碰撞体，结果不替代实车验证。原始点 /tmp/engineer27_joint_steps.csv，统计 /tmp/engineer27_joint_step_metrics.json，日志 /tmp/engineer27_joint_step_raw_diagnosis.log。
+
+- 2026-12-13 后续规划根因复查：在线最新 task_id=3 已采齐 5 帧，失败在 extract along object axis，目标 TCP 约 (0.5585,-0.1138,0.5050) m，不能与 task_id=1 的旧目标混用。使用当前已编译任务工厂、机器人模型和该目标进行独立数值复现：8 个预抓取分支中 4 个在恢复基准 ACM 后被 FixedState 起点检查判为 base_link/link_2 碰撞；另 4 个接近成功，但默认相对关节跳变阈值 1.5 将拔出路径截到约 90%～97%。同一分支仅将诊断进程内的 jump_threshold 设为 0 后，后 4 个均得到完整后续解，前 4 个仍因碰撞失败。1.5 是相邻关节状态距离相对平均步长的倍率，不是弧度。复现仅查询在线场景，矿碰撞体使用本地 5 cm 方块替身，不代表原矿模型／实车轨迹安全；未改项目算法、在线参数，未重编项目、重启或触发实际任务／执行。后续应统一候选末态碰撞验收，检查相对过滤与逐关节步长，不能凭此直接关闭实车检查。诊断日志：/tmp/engineer27_task_stage_diagnosis_jump.log。
+
+- 2026-12-13 23:08 多矿已生成布局后的规划失败（PID 22985、task_id=1）：当前 max_range=1.0，MTC 从等待布局到采齐 5 帧约 9.48 秒，总预算 10 秒；已进入 pick_index=1、target_id=1 的取矿规划并生成 8 个预抓取候选。终态为“外部取矿候选解均不可执行：接近夹紧或拉出规划失败”，最后记录的失败阶段是 approach waist (0/1)，即 12 cm 直线接近；这不是布局采集或预抓取 IK 完全失败。各候选后续任务未形成可执行完整解，但现有摘要不能证明 8 个候选均在同一具体检查处失败；尚未记录实际笛卡尔完成比例／IK／跳变检查原因。目标 TCP 在基座系约 (0.6274,-0.1489,0.5000) m；本轮只读日志和目标，未修改参数或触发求解／执行。
+- 2026-12-13 后续六矿超时已在线确认总等待改为 10 秒，最新 task_id=3／4 仍为 0 帧布局；不能继续套用先前“3 秒不足”结论。为诊断单独调用 YOLO 锁框采集 12 秒视觉数据并已成功解锁，未调用 MTC 规划／执行：26 帧 raw ICP 中 5 帧少于 3 个位姿、20 帧布局几何验收失败、仅 1 帧得到 samples=1。按记录数据与当前布局算法离线复核，常见轴线最大偏差约 27～44 度，超过 25 度门限。进一步读取真实点云确认 ICP max_range=0.8 m 截断矿体：ROI 1／2 在 1 m 内分别约 4248／4610 点，限到 0.8 m 仅余 730／811 点，滤波降采样后常仅约 90～110 点；相应矿原点距离约 0.813 m。主要改进方向是先调整范围以保留完整矿体，再检查轴向与布局，未放宽布局角度门限。本轮未改参数、源码或构建，分析数据保存在 /tmp/engineer27_layout_visual_diagnosis.json、/tmp/engineer27_layout_geometry_review.json、/tmp/engineer27_roi_depth_review.json。
+- 2026-12-13 22:34 多矿超时只读诊断（PID 87220、task_id=2）：在线 multi_target=true、target_average_samples=5、target_wait_timeout=3.0、pick.max_target_age=3.0，终态“六矿布局采集超时”，samples=2/5；说明至少已收到本轮 2 帧布局拟合结果，尚未进入运动规划。现场 YOLO 检出 3 框，正好为布局最少观测数，任一框 ICP 未通过、几何拟合失败或稳定性超过 1 cm 均可能使窗口重置；现有日志未记录具体重置原因，不能将本次失败完全归因于等待时间。当前 config/1.json 仍显式覆盖总等待为 3.0 秒；本轮未改变等待、采样数或拟合阈值，未触发规划／执行。
+- 2026-12-13 22:15 新一轮绕行复查（PID 70118、task_id=1）：日志仍为 8 个预抓取候选，1～4 的后续任务未成功，5 得到 1 个后续解并曾更新最优；落盘日志在候选 6 起始处截断，无法确认 6～8 的代价、最终完整解数或最终选中编号。使用本次发布的 robot_description、DisplayTrajectory 和 TCP +X 0.12 m 做离线正运动学重建：选中预抓取段 TCP 路长约 1.2444 m、直线距离 0.3377 m、绕行比 3.685，历时 13.794 s；接近／拔出分别为约 0.12／0.15 m 直线。预抓取第 1／4 关节累计约 154.8／127.6 度，各关节累计行程与端点差基本一致，未见明显关节往返，重点应检查大转角 IK 构型选择及其他分支后续失败原因。现有输出仍不包含所有候选和各项代价；本轮仅分析已发布预览，未重新规划、执行或修改评分／参数。
+- 2026-12-13 用户重编后反馈空闲按需 ICP 有所改善，但规划预览绕行明显。只读确认 task_id=2 已采齐 5 帧并进入 READY；日志中本次主任务有 8 个预抓取候选，20 为配置上限而非实际解数。pick planner 已有完整任务代价比较：仅在预抓取和接近／拔出均可执行的候选中比较两份 MTC cost 之和；未加入 TCP 绕行长度、额外抬高或腕部大转动的业务评分／拒绝门限。读取预览发现预抓取段第 1／4 关节累计行程约 2.735／2.370 rad，后两段行程较小；这只是候选轨迹诊断，不代表实际执行。进一步检查确认 makeTask 显式关闭 introspection，现场无候选统计／get_solution 接口，仅发布选中完整预览；现存日志在候选 5 处截断，只能确认候选 1～4 的后续任务未成功、候选 5 得到 1 个后续解，无法还原其余候选轨迹或确认最终完整解数／选中编号。本轮未改规划评分、碰撞、候选上限或运动参数，未触发执行／重新规划。
+- 历史取矿触发流程（2026-12-13 用户要求）：锁框前 YOLO 持续检测，ICP 不做点云转换／过滤、PCA 或配准；检测消息携带有效锁框 token 后才处理新点云。解锁后停止后续配准并清除输出，代次改变时丢弃尚在计算的旧结果。MTC mode 2 就绪改看 YOLO 采集年龄及接收间隔不超过 2 秒，默认 pick.detection_topic=/vision/yolo/detections、pick.detection_max_age=2.0，可暂无框；仍检查锁框服务和既有硬件模式。比赛视觉监督器 mode 2 同步改用 2 秒 YOLO 时效，避免等待空闲 ICP。锁框后的 TF、位姿验收与连续取样要求保留，采样总等待仍为 3 秒；兑矿 mode 3 流程保持原样。已修改源码、包依赖和 README，按用户要求未构建、测试、启动或重启，实际延迟和规划采样效果待用户验证。
+- 2026-12-13 后续采样超时诊断：在线 target_wait_timeout=3.0、target_average_samples=5、pick.max_target_age=3.0；最近 task_id=7 在采样数 0 时以“等待目标锁框超时”结束，硬件模式与 YOLO 时效正常。该提示同时覆盖锁框服务未应答和未收到本 token 就绪业务帧，现有日志无法进一步区分，不能直接断言已锁框并收到了不足 5 帧。历史 task_id=2 从触发到采齐 5 帧耗时约 2.98 秒，接近 3 秒总预算；当前单矿仍对锁定整组 ROI 逐一配准，所选 ROI 无效／过期或姿态突变会清空连续样本窗口。本轮未重新触发任务或修改采样／超时参数。
+- 历史取矿时限（2026-12-13 用户要求）：ICP max_data_age、YOLO overlay_cloud_max_age、MTC pick.max_target_age、execution.target_wait_timeout 统一为 3.0 秒；锁框／采样总等待原本即为 3.0 秒，保持该值。已同步包内配置、相应代码默认值和 README，未改兑矿独立目标时效、配准算法或超时判断方式；按用户要求未构建、测试或重启，运行进程须重启后加载新配置。
+- 2026-12-13 调整时限后的只读复查：用户已重启视觉，ICP 在线 max_data_age=3.0，YOLO 启动配置 overlay_cloud_max_age=3.0（此次参数服务未返回）。10 秒采样中模型点云和业务 session 各 7 帧、无空帧，session 全部 ready=true、token=0，约 0.7 Hz、采集年龄中位约 1.46 秒／最大约 1.88 秒。MTC 仍是原进程，在线 pick.max_target_age=1.5，任务仍未受理且 vision_ready=false；需用户重启 MTC 加载 3.0 秒配置。本轮未代用户重启或调用规划／锁框。
+- 当前测试环境（用户于 2026-12-13 确认）：实车测试，已由用户启动取矿视觉链路，暂不接下位机。不能将当前环境描述为模拟测试；此前上游模拟验证不代表本次实车验证已完成。仅检查配置并给出启动指令尚不构成实拍验证通过，不擅自启动串口或运动链路。
+- 2026-12-13 现场只读诊断：运行的 ICP 为当日重编版本；9 秒订阅样本中 YOLO 稳定 3 框、约 11.3 Hz，ICP 约 0.89 Hz、输出时间戳中位年龄约 1.12 秒。raw 位姿每帧 3 个，但独立位姿 8 帧中 3 帧为空；末尾 87 条 ROI 日志均几何验收通过，其中 69 条方向歧义。当前未锁框（token=0），未触发六矿布局；缺少 base_link TF，业务 /session 全空且 ready=false，与相机系调试输出的间歇为空是两个问题。现场几何、方向稳定性和六矿布局效果尚未验证通过；本轮未改算法、阈值或运行参数。
+- 2026-12-13 负载复查：上述旧视觉进程于 21:28 收到 SIGINT 退出，21:29 用户正在编译，不能将停机／编译时采样当作视觉负载。旧进程运行时 ICP 约占一个 CPU 核，三 ROI 串行配准、未锁框且 prev=0；YOLO 日志约 60 ms/次。停机／编译时内存约 2.9～3.1/7.6 GB、已有约 1.7 GB swap、温度约 56～57℃，所查内核日志未见 OOM 或热降频记录；未采得该轮运行期 GPU／温度，不能判定其峰值。方向歧义增加原始初始化回退后可能增加 ICP 耗时，修改后的吞吐尚待用户重编启动后观察。本轮仅查看日志与系统状态，未构建、测试或启动视觉。
+- 2026-12-13 用户重编并于 21:32 重启后，只读确认歧义回退已生效，用户反馈点云仍间歇消失／刷新慢。9 秒时间序列反复出现 3 个 raw 位姿发布后约 1～7 ms 紧接空帧，非空结果采集年龄约 1.5～2.1 秒；checkTimeout 使用配准开始处更新的 last_input_，单帧计算超过 max_data_age=1.5 秒后会立即清空输出，图像叠加亦有 1.5 秒采集时间差限制。另有少量回退 RMSE 超过 7 mm 被正常拒绝。运行期内存约 4.1/7.6 GB、温度约 58℃，主要问题仍为 ICP 串行耗时与超时／显示时效策略；本轮只诊断并更新文档，未修改这些逻辑或参数，未代用户构建、测试或重启。
+- 2026-12-13 用户另启 mode=mtc 后无法开始规划：现场 MTC 服务存在，模拟反馈 use_mock_hardware=true、mode=2、feedback_valid=true、tx_enabled=true、faulted=false；task_id=0、vision_ready=false，视觉 session 仍 token=0、ready=false。RViz 面板和 TaskManager 均在锁框前检查视觉就绪，因此尚未受理规划／触发锁框。此时 base_link→camera_link 已连通，由模拟关节姿态生成，不再沿用先前“缺少 base_link”的现场结论，也不能视为真实实车手眼位姿。视觉超时／就绪链路仍待修复，本轮未调用规划、执行或锁框服务。
+- 不接下位机的纯视觉测试可独立启动 debug=true、mode=vision。若缺少真实关节反馈和手眼 TF，可仅在独立测试配置中将 ICP base_frame 覆盖为 camera_link，以观察相机系位姿及六矿相对布局；这是调试建议，未在本轮执行，不代表已获得机械臂基座定位结果。接入 MTC 时使用与 robot.base_frame 一致的基座系及采集时刻真实 TF，不用模拟关节姿态代替实车姿态。
 - 场地阅读依据为 `../docs/` 中 2027 超级对抗赛规则 V1.0.0（20261015），印刷页 45～46、图 4-21／4-22：六个磁吸能量单元，沿旋转对称轴取出，实际安装允许绕对称轴存在角度偏差。图示尺寸的几何基准需结合模型核对，不能将外缘直径直接作为 `energy_link` 原点的布局直径；该资料阅读不代表已核对后续规则版本或实物。
 - 用户确定底盘固定、眼在手上、六矿共面正六边形、小头向内，初始相机画面上方为 0、顺时针编号。一般可见四矿。物理半径暂缺，按观测估计。手眼外参需要实物标定。
 - `vision_core` 以 mineral_layout、layout_estimator 替换旧二维约束。单矿输出独立目标，关闭六矿约束。多矿锁框后使用 energy_link 位置和轴线，按采集时刻转到基座拟合，五帧融合。视觉返回六个位姿及观测标志，选矿归 MTC。初始快照提交后释放视觉。
-- 单矿至少 1 框、多矿至少 3 框，触发后固定整组框。取矿 VisionFrame.roi_ids 与位姿一一对应，pick.target_index 取原始框号，缺失时重采，其他框缺失不影响采样。兑矿沿用位姿下标。registration.cpp 共用同代次同框初值、PCA 双向尝试及原始初始化回退，未锁框时禁止复用上帧。修改消息后需同步重编重启。
-- 取矿 ICP 收敛后以观测到 CAD 的内点 RMSE、内点比例和模型轴向覆盖验收，按截断 RMSE 选方向。双向均合格且反向分数接近时，单矿弃帧，多矿仅依赖无符号轴线。参数初值和日志单位见 README，需实拍标定。
+- 单矿等待目标框号存在，多矿至少 3 框。触发后固定整组框。TargetLock.target_index 指定单矿原始框号，只有该 ROI 参与 ICP，VisionFrame.roi_ids 保留原编号。多矿按原始下标汇总并行结果，兑矿沿用位姿下标。修改消息后所有端同步重编重启。
+- 当前取矿 ICP 优先复用本代次同一框成功结果，重新初始化时 PCA 只取一向，轴线退化时才用旧翻转初值。内点 RMSE、内点比例和轴向覆盖率共同验收。单矿不能保证大小头方向，多矿以六矿布局定向。
 - 取矿调试话题默认 camera_link，业务 /session 和 /layout 共用 base_frame（默认 base_link），按采集时刻查 TF。多矿采集的 /session 为空位姿心跳。MTC 对已在基座的位姿直接平均，保留兑矿和手动输入的 TF 兼容能力。tools/internal/tests/test_icp_frames.py 覆盖缺失 TF、恢复、坐标核对和多矿心跳。
 - 单矿和多矿共用 ICP 前的 SOR 滤波参数 `sor_std_mul`，默认 2.0。
 - `pick.multi_target` 默认 false。mode 2 复用 plan、execute、next_stage 和自动 start，`multi_pick/workflow` 依据 pick_order 默认 [1,2,4]，每次按当前关节状态复用原取矿规划和阶段执行。整轮共用 task_id，前两次 WAITING_STORAGE，第三次拔离保持附着。场景只管理当前活动矿。任何失败或取消直接退出，不换矿、不恢复。

@@ -1,3 +1,4 @@
+#include <chrono>
 #include "vision_core/registration.hpp"
 
 #include <algorithm>
@@ -126,7 +127,10 @@ RegistrationResult RegistrationModel::runIcp(const PointCloud::ConstPtr& target,
     const RegistrationConfig& config, const std::optional<Eigen::Matrix4f>& initial) const
 {
   RegistrationResult result;
-  pcl::IterativeClosestPoint<pcl::PointXYZ, pcl::PointXYZ> icp;
+  struct Icp : pcl::IterativeClosestPoint<pcl::PointXYZ, pcl::PointXYZ>
+  {
+    int iterations() const { return nr_iterations_; }
+  } icp;
   icp.setInputSource(model_);
   icp.setInputTarget(target);
   icp.setMaximumIterations(config.max_icp_iter);
@@ -149,7 +153,11 @@ RegistrationResult RegistrationModel::runIcp(const PointCloud::ConstPtr& target,
         init.block<3, 3>(0, 0) * (a / static_cast<float>(model_->size()));
   }
   PointCloud aligned;
+  const auto start = std::chrono::steady_clock::now();
   icp.align(aligned, init);
+  result.icp_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now()-start).count();
+  result.iterations = icp.iterations();
+  result.attempts = 1;
   result.converged = icp.hasConverged();
   if (!result.converged)
     return result;
@@ -178,7 +186,7 @@ RegistrationResult RegistrationModel::runIcp(const PointCloud::ConstPtr& target,
   result.inlier_ratio = static_cast<double>(count) / target->size();
   result.axis_coverage = static_cast<double>(covered.count()) / occupied_;
   result.rmse = std::sqrt(sum / count);
-  // 方向排序时离群点按阈值计罚，避免少数完美匹配压过大面积良好匹配。
+  // 诊断截断误差时离群点按阈值计罚，避免少数完美匹配压过大面积良好匹配。
   result.capped_rmse = std::sqrt((sum + (target->size() - count) * limit2) / target->size());
   result.accepted = result.rmse <= config.max_registration_rmse &&
                     result.inlier_ratio >= config.min_inlier_ratio &&
@@ -186,53 +194,59 @@ RegistrationResult RegistrationModel::runIcp(const PointCloud::ConstPtr& target,
   return result;
 }
 
-RegistrationResult RegistrationModel::registerClouds(const PointCloud::ConstPtr& target,
-    const RegistrationConfig& config, const std::optional<Eigen::Matrix4f>& previous) const
+RegistrationResult RegistrationModel::registerClouds(const PointCloud::ConstPtr &target,
+                                                     const RegistrationConfig &config,
+                                                     const std::optional<Eigen::Matrix4f> &previous) const
 {
-  if (!occupied_ || !target || target->empty()) return {};
+  if (!occupied_ || !target || target->empty())
+    return {};
+  RegistrationResult warm;
   if (config.use_prev_init && previous)
   {
-    const auto result = runIcp(target, config, previous);
-    if (result.accepted) return result;
+    warm = runIcp(target, config, previous);
+    warm.initialization = "previous";
+    if (warm.accepted)
+      return warm;
   }
-  // PCA 只确定轴线。主轴不明显或两种朝向均未通过时，回退到原始初值。
-  if (target->size() < 3 || !config.centroid_init)
-    return runIcp(target, config);
-  Eigen::Vector4f a, b;
-  Eigen::Matrix3f covariance;
-  pcl::compute3DCentroid(*model_, a);
-  pcl::computeMeanAndCovarianceMatrix(*target, covariance, b);
-  Eigen::SelfAdjointEigenSolver<Eigen::Matrix3f> eig(covariance);
-  if (eig.info() != Eigen::Success || eig.eigenvalues()[2] <= 1.25f * eig.eigenvalues()[1])
-    return runIcp(target, config);
-  const Eigen::Vector3f direction = eig.eigenvectors().col(2);
-  RegistrationResult best;
-  for (float sign : {-1.f, 1.f})
+  const auto start = std::chrono::steady_clock::now();
+  std::optional<Eigen::Matrix4f> init;
+  if (target->size() >= 3 && config.centroid_init)
   {
-    Eigen::Matrix4f init = Eigen::Matrix4f::Identity();
-    const auto rotation =
-        Eigen::Quaternionf::FromTwoVectors(Eigen::Vector3f::UnitZ(), direction * sign)
-            .toRotationMatrix();
-    init.topLeftCorner<3, 3>() = rotation;
-    init.topRightCorner<3, 1>() = b.head<3>() - rotation * a.head<3>();
-    const auto candidate = runIcp(target, config, init);
-    if (!candidate.accepted) continue;
-    if (!best.accepted)
+    Eigen::Vector4f a, b;
+    Eigen::Matrix3f covariance;
+    pcl::compute3DCentroid(*model_, a);
+    pcl::computeMeanAndCovarianceMatrix(*target, covariance, b);
+    Eigen::SelfAdjointEigenSolver<Eigen::Matrix3f> eig(covariance);
+    if (eig.info() == Eigen::Success && eig.eigenvalues()[2] > 1.25f * eig.eigenvalues()[1])
     {
-      best = candidate;
-      continue;
-    }
-    const double gap = std::abs(candidate.capped_rmse - best.capped_rmse);
-    const bool opposite = candidate.transform.block<3, 1>(0, 2).dot(
-        best.transform.block<3, 1>(0, 2)) < 0;
-    if (candidate.capped_rmse < best.capped_rmse) best = candidate;
-    if (opposite)
-    {
-      best.direction_gap = gap;
-      best.ambiguous = gap < config.min_direction_gap;
+      // 只选稳定的轴线代表，不用第二次 ICP 猜测大小头。
+      Eigen::Vector3f axis = eig.eigenvectors().col(2);
+      Eigen::Index major;
+      axis.cwiseAbs().maxCoeff(&major);
+      float sign = axis[major];
+      if (config.use_prev_init && previous)
+      {
+        const float dot = axis.dot(previous->block<3, 1>(0, 2));
+        if (std::abs(dot) > 1e-4f)
+          sign = dot;
+      }
+      if (sign < 0)
+        axis = -axis;
+      init = Eigen::Matrix4f::Identity();
+      const Eigen::Matrix3f rotation =
+          Eigen::Quaternionf::FromTwoVectors(Eigen::Vector3f::UnitZ(), axis).toRotationMatrix();
+      init->topLeftCorner<3, 3>() = rotation;
+      init->topRightCorner<3, 1>() = b.head<3>() - rotation * a.head<3>();
     }
   }
-  return best.accepted ? best : runIcp(target, config);
+  const auto pca_end = std::chrono::steady_clock::now();
+  auto result = runIcp(target, config, init);
+  result.initialization = init ? "pca" : "centroid";
+  result.pca_ms = std::chrono::duration<double, std::milli>(pca_end - start).count();
+  result.attempts += warm.attempts;
+  result.iterations += warm.iterations;
+  result.icp_ms += warm.icp_ms;
+  return result;
 }
 
 geometry_msgs::msg::Pose poseFromTransform(const Eigen::Matrix4f& transform)

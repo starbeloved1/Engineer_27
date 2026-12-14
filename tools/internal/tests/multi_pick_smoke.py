@@ -14,6 +14,8 @@ import yaml
 from engineer_msg.msg import HardwareStatus, MineralLayout, StorageRequest, TaskStatus as S, VisionFrame
 from engineer_msg.srv import TargetLock
 from geometry_msgs.msg import Pose
+from engineer_msg.msg import PickDiagnostics, IcpDiagnostics
+from vision_msgs.msg import Detection2DArray
 from std_srvs.srv import Trigger
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -23,16 +25,17 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('case', choices=['cloud','sparse', 'success', 'cancel', 'fail', 'timeout', 'pick', 'exchange',
                                          'roi', 'manual', 'stale', 'plan_fail', 'multi_step', 'multi_continuous',
-                                         'multi_cancel', 'multi_fail', 'multi_preview'], default='success', nargs='?')
+                                         'multi_cancel', 'multi_fail', 'multi_preview', 'budget', 'planning_cancel',
+                                         'manual_continuous', 'place', 'place_fixture', 'multi_budget'], default='success', nargs='?')
     parser.add_argument('--center', type=float, nargs=2, default=[.39,.38])
     args = parser.parse_args()
     case = args.case
     x,z = args.center
     if os.environ.get('ROS_LOCALHOST_ONLY') != '1' or not int(os.environ.get('ROS_DOMAIN_ID', 0)):
         raise SystemExit('Set ROS_LOCALHOST_ONLY=1 and an isolated nonzero ROS_DOMAIN_ID')
-    multi = case not in ('pick', 'exchange', 'manual', 'roi')
-    manual = case == 'manual' or case.startswith('multi_')
-    step = case != 'multi_continuous'
+    multi = case not in ('pick', 'exchange', 'place', 'place_fixture', 'manual', 'manual_continuous', 'roi')
+    manual = case in ('manual', 'manual_continuous', 'place', 'place_fixture') or case.startswith('multi_')
+    step = case not in ('multi_continuous', 'manual_continuous', 'place', 'place_fixture')
     mode = 3 if case == 'exchange' else 2
     rclpy.init(args=[])
     node = rclpy.create_node('pick_smoke')
@@ -49,13 +52,17 @@ def main():
     node.create_subscription(S, '/engineer_mtc/task_status', status, q)
     node.create_subscription(HardwareStatus, '/serial_driver/status', hw.append, q)
     node.create_subscription(StorageRequest, '/serial_driver/storage_request', requests.append, 10)
+    diagnostics = []
+    node.create_subscription(PickDiagnostics, '/engineer_mtc/pick_diagnostics', diagnostics.append, q)
+    detections = node.create_publisher(Detection2DArray, '/vision/yolo/detections', 1)
     duplicates = node.create_publisher(StorageRequest, '/serial_driver/storage_request', 10)
     clients = {name: node.create_client(Trigger, '/engineer_mtc/'+name)
-               for name in ('start', 'plan', 'execute', 'next_stage', 'cancel', 'replay')}
+               for name in ('start', 'plan', 'execute', 'next_stage', 'cancel', 'replay', 'plan_place')}
 
     def lock(req, res):
         nonlocal token, samples
         assert req.layout == multi
+        assert req.target_index == int(case == "roi")
         token, samples = req.token, 0
         locks.append(token)
         res.accepted = True
@@ -79,6 +86,8 @@ def main():
         from layout_cloud import LayoutCloud
         cloud = LayoutCloud(node, x, z, case == 'sparse')
         results = []
+        reports = []
+        node.create_subscription(IcpDiagnostics, base+"diagnostics", reports.append, q)
         def observe(m):
             if m.valid:
                 print("layout", m.observed, m.radius, m.fitting_error, flush=True)
@@ -115,6 +124,11 @@ def main():
         elif not multi:
             p = Pose()
             p.position.x, p.position.z = (.39, .39) if mode == 3 else (.51, .56)
+            if case in ('place','place_fixture'):
+                # 与三矿测试中第一颗相同，从同一模拟初始姿态验证独立存矿。
+                p.position.x, p.position.y, p.position.z = .39, -.11 * math.sin(math.pi/3), .435
+                p.orientation.x = math.sin(2*math.pi/3)
+                p.orientation.w = math.cos(2*math.pi/3)
             f.targets.poses = [p]
             if mode == 2:
                 f.roi_ids = [0]
@@ -127,6 +141,8 @@ def main():
                     [0, 1, 2] if samples % 2 else [1])
                 f.roi_ids = ids
                 f.targets.poses = [p if i == 1 else wrong for i in ids]
+        if mode == 2:
+            detections.publish(Detection2DArray(header=f.targets.header))
         pub.publish(f)
 
     node.create_timer(.05, feed)
@@ -161,6 +177,15 @@ def main():
             params = dict(execution=dict(automatic=not manual, mode='step' if step else 'auto'),
                           pick=dict(multi_target=multi, storage_timeout=.4 if case == 'timeout' else 10.),
                           robot=dict(velocity_scaling=.8))
+            if case == 'place_fixture':
+                params['place'] = dict(storage_xyz=[.39, -.225, .47], storage_rpy=[-2*math.pi/3, 0., 0.],
+                                       storage_distance=.04, retreat_distance=.08, max_task_solutions=32)
+            if case == 'multi_budget':
+                # 故意扩大搜索空间，让时间预算先于完整候选上限生效。
+                params['pick'].update(planning_total_timeout=2.5, max_pick_candidates=64,
+                                      max_ik_solutions=64, paths_per_ik=5)
+            if case == 'budget':
+                params['pick']['planning_total_timeout'] = .005
             if case == 'roi':
                 params['pick']['target_index'] = 1
             mtc.write_text(yaml.safe_dump({'engineer_mtc': {'ros__parameters': params}}))
@@ -178,6 +203,9 @@ def main():
                  all(c.service_is_ready() for c in clients.values()))
             assert hw[-1].use_mock_hardware and hw[-1].mode == mode
             call('plan' if manual else 'start')
+            if case == 'planning_cancel':
+                wait(lambda: statuses[-1].phase == S.PLANNING and not token)
+                call('cancel')
             terminal = (S.FAILED, S.SUCCEEDED, S.CANCELED)
             if case == 'roi':
                 wait(lambda: samples >= 10 or (locks and not token))
@@ -189,6 +217,7 @@ def main():
                         assert s.phase not in terminal, s
                         return s.phase == phase and s.stage == stage and (not multi or s.pick_index == index)
                     wait(lambda: at(S.READY, 0), 60)
+                    assert not token
                     if multi:
                         assert not token and statuses[-1].target_id == [1, 2, 4][index-1]
                         assert {m.round for m in requests} == set(range(1, index))
@@ -196,7 +225,11 @@ def main():
                         call('next_stage', False)
                         call('plan', False)
                         assert at(S.READY, 0)
-                        if case == 'multi_preview' or (case == 'multi_cancel' and index == 2):
+                        if case == 'multi_budget':
+                            wait(lambda: diagnostics and diagnostics[-1].selected_id and
+                                 ('预算用尽' in diagnostics[-1].failures or diagnostics[-1].candidates == 64))
+                            print(diagnostics[-1], flush=True)
+                        if case in ('multi_preview', 'multi_budget') or (case == 'multi_cancel' and index == 2):
                             call('cancel')
                             call('execute', False)
                             break
@@ -223,16 +256,29 @@ def main():
             if case == 'cancel':
                 assert final.phase == S.CANCELED
                 wait(lambda: hw[-1].storage_state == HardwareStatus.STORAGE_CANCELED)
-            elif case in ('multi_cancel', 'multi_preview'):
+            elif case in ('multi_cancel', 'multi_preview', 'multi_budget', 'planning_cancel'):
                 assert final.phase == S.CANCELED
                 assert {m.round for m in requests} == ({1} if case == 'multi_cancel' else set())
-                if case == 'multi_preview':
+                if case in ('multi_preview', 'multi_budget'):
                     assert not any(s.phase == S.EXECUTING for s in statuses)
-            elif case in ('fail','timeout','stale','plan_fail','multi_fail'):
+            elif case in ('fail','timeout','stale','plan_fail','multi_fail','budget'):
                 assert final.phase == S.FAILED
                 assert ('存矿' in final.message if case in ('fail','timeout','multi_fail') else not requests)
             else:
                 assert final.phase == S.SUCCEEDED
+                if mode == 2:
+                    assert diagnostics
+                    d = diagnostics[-1]
+                    assert d.directions == (7 if multi else 1)
+                    assert 1 <= d.selected_id <= d.candidates <= 20
+                    assert d.extract_ok <= d.approach_ok <= d.ik_unique <= d.ik_total
+                    assert d.max_step_deg <= 10 and abs(d.angle_deg) <= 30
+                    assert len(d.paths) == d.candidates == sum(r.candidates for r in d.by_direction)
+                    assert sum(r.ik_unique for r in d.by_direction) == d.ik_unique
+                    assert d.paths[d.selected_id-1].cost == d.cost == min(r.cost for r in d.paths)
+                    assert all(abs(r.pregrasp_cost + r.tail_cost - r.cost) < 1e-8 for r in d.paths)
+                    assert d.vision_token == final.vision_token
+                    print(d, flush=True)
                 if multi:
                     if manual:
                         assert list(dict.fromkeys(s.pick_index for s in statuses if s.phase == S.READY)) == [1, 2, 3]
@@ -249,7 +295,16 @@ def main():
                     assert all(not h.tx_enabled for h in hw if h.storage_state == h.STORING)
             if case in ('cloud','sparse'):
                 assert results[-1].valid and results[-1].observation_count == 4
+                assert reports[-1].token == final.vision_token == locks[-1]
+                assert reports[-1].layout_fitted and reports[-1].samples == 5
+                assert len(d.joint_names) == len(d.joint_travel_rad) == 6
                 assert not results[-1].observed[4] and abs(results[-1].radius-.11) < .005
+            if case in ('place', 'place_fixture'):
+                call('plan_place')
+                wait(lambda: statuses[-1].phase == S.READY and statuses[-1].task_type == S.TASK_PLACE)
+                call('execute')
+                wait(lambda: statuses[-1].phase in terminal, 90)
+                assert statuses[-1].phase == S.SUCCEEDED and not statuses[-1].object_attached
             print('PASS', case)
     finally:
         for p in procs:

@@ -9,6 +9,7 @@ from rclpy.node import Node
 from rclpy.qos import QoSProfile, DurabilityPolicy
 from rclpy.executors import ExternalShutdownException
 from engineer_msg.msg import HardwareStatus, VisionFrame, VisionStatus
+from vision_msgs.msg import Detection2DArray
 
 
 CHAINS = {2: ('yolo_detector', 'model_cloud_publisher', 'icp_registration'),
@@ -24,6 +25,8 @@ class VisionSupervisor(Node):
         for mode, topic in [(2, '/vision/icp/object_poses'), (3, '/pose_solver/object_poses')]:
             self.create_subscription(VisionFrame, topic + '/session',
                                      lambda frame, m=mode: self.frame(m, frame), 1)
+        self.create_subscription(Detection2DArray, '/vision/yolo/detections',
+                                 self.detections, 1)
         self.children = {}
         self.desired = self.mode = 0
         self.received = self.last_frame = self.stop_started = 0.
@@ -45,12 +48,24 @@ class VisionSupervisor(Node):
                         and msg.mode in CHAINS and abs(age) <= 200_000_000 else 0)
 
     def frame(self, mode, frame):
+        # 取矿锁框前不运行 ICP，就绪不能等待 ICP 业务帧。
+        if mode == 2:
+            return
         if mode != self.mode or self.stop_started or not frame.ready:
             return
         stamp = rclpy.time.Time.from_msg(frame.targets.header.stamp).nanoseconds
         if stamp >= self.started_ns and abs(self.get_clock().now().nanoseconds - stamp) <= 1_500_000_000:
             self.last_frame = time.monotonic()
             self.report(VisionStatus.READY, '视觉就绪')
+
+    def detections(self, message):
+        if self.mode != 2 or self.stop_started:
+            return
+        stamp = rclpy.time.Time.from_msg(message.header.stamp).nanoseconds
+        age = self.get_clock().now().nanoseconds - stamp
+        if stamp >= self.started_ns and -100_000_000 <= age <= 1_000_000_000:
+            self.last_frame = time.monotonic() - max(0., age / 1e9)
+            self.report(VisionStatus.READY, 'YOLO 输入就绪')
 
     def signal_children(self, sig):
         for child in self.children.values():
@@ -74,7 +89,7 @@ class VisionSupervisor(Node):
                 self.report(VisionStatus.FAILED, package + ' 意外退出')
                 raise RuntimeError(package + ' 意外退出')
         if self.mode == self.desired:
-            if self.mode and now - self.last_frame > 1.5:
+            if self.mode and now - self.last_frame > (1.0 if self.mode == 2 else 1.5):
                 self.report(VisionStatus.STARTING, '等待有效输入')
             return
         if self.children:

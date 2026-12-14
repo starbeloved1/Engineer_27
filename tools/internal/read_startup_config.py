@@ -17,12 +17,14 @@ BOOLEAN_OPTIONS = {
     "debug", "use_rviz", "start_camera", "start_detector", "start_icp", "start_bridge",
 }
 PATH_OPTIONS = {
+    "diagnostic_config",
     "hardware_config", "controller_config", "sim_config", "mtc_config",
     "camera_config", "vision_config", "foxglove_config", "yolo_python", "pose_config", "pose_python",
 }
 OPTIONS = BOOLEAN_OPTIONS | PATH_OPTIONS | {"mode"}
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 PARAMETER_FILES = {
+    "diagnostic_config": ["ros2_ws/src/diagnostic_recorder/config/diagnostic_recorder.yaml"],
     "mtc_config": ["ros2_ws/src/engineer_mtc/config/engineer_mtc.yaml"],
     "hardware_config": ["ros2_ws/src/serial_driver/config/serial_driver.yaml"],
     "camera_config": ["ros2_ws/src/camera_driver/camera_driver/config/camera.yaml"],
@@ -37,6 +39,7 @@ PARAMETER_FILES = {
     ],
 }
 PARAMETER_GROUPS = {
+    "diagnostic_recorder": ("diagnostic_config", ("diagnostic_recorder", "ros__parameters")),
     "engineer_mtc": ("mtc_config", ("engineer_mtc", "ros__parameters")),
     "serial_driver": ("hardware_config", ()),
     "video_recorder": ("camera_config", ("/video_recorder", "ros__parameters")),

@@ -1,0 +1,9 @@
+float64 angle_deg
+uint32 searches
+uint32 ik_total
+uint32 ik_unique
+uint32 approach_ok
+uint32 extract_ok
+uint32 ompl_attempts
+uint32 ompl_ok
+uint32 candidates

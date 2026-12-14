@@ -6,6 +6,7 @@ engineer_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 usage() {
   cat <<'HELP'
 用法：./run.sh [--config FILE] [debug:=true|false] [mode:=mtc|vision|pose] [use_rviz:=true|false]
+               [diagnostic_config:=FILE]
                [hardware_config:=FILE] [controller_config:=FILE] [sim_config:=FILE] [mtc_config:=FILE]
                [start_camera:=true|false] [start_detector:=true|false] [start_icp:=true|false] [start_bridge:=true|false]
                [camera_config:=FILE] [vision_config:=FILE] [foxglove_config:=FILE]
@@ -49,6 +50,7 @@ if ! startup_arguments="$(/usr/bin/python3 "$engineer_root/tools/internal/read_s
     "$startup_config" "${command_arguments[@]}")"; then
   exit 2
 fi
+startup_config="$(realpath -- "$startup_config")"
 launch_arguments=()
 if [[ -n "$startup_arguments" ]]; then
   mapfile -t launch_arguments <<< "$startup_arguments"
@@ -82,6 +84,7 @@ for argument in "${launch_arguments[@]}"; do
     start_detector:=true|start_detector:=false) start_detector="${argument#*:=}" ;;
     start_icp:=true|start_icp:=false) start_icp="${argument#*:=}" ;;
     start_bridge:=true|start_bridge:=false) start_bridge="${argument#*:=}" ;;
+    diagnostic_config:=?*) ;; # 记录器直接读取完整的启动参数
     controller_config:=?*) controller_arguments+=("$argument") ;;
     hardware_config:=?*) controller_arguments+=("$argument") ;;
     sim_config:=?*) controller_arguments+=("$argument") ;;
@@ -198,6 +201,18 @@ start_launch() {
     critical_pids+=("$launch_pid")
   fi
 }
+
+# 独立旁路按启动器 PID 追踪生命周期，不持有流程锁，不参与核心进程退出判断。
+if [[ -x ros2_ws/install/diagnostic_recorder/lib/diagnostic_recorder/recorder ]]; then
+  owner_pid=$$
+  (
+    for fd in "${pipeline_lock_fds[@]}"; do exec {fd}>&-; done
+    exec setsid env --default-signal=INT,QUIT,TERM /usr/bin/python3 -m diagnostic_recorder.recorder \
+      --owner "$owner_pid" --config "$startup_config" "${launch_arguments[@]}"
+  ) </dev/null >>".cache/diagnostic_${ROS_DOMAIN_ID}.log" 2>&1 &
+else
+  echo "未安装诊断记录器，请重新构建工作区" >&2
+fi
 
 # 各模式的启动列表只在这里维护，不把视觉实验混入默认机械臂系统。
 if [[ "$mode" == vision || "$debug" == false ]]; then

@@ -7,6 +7,7 @@ class TargetSession:
         self.token = 0
         self.latest = 0
         self.layout_samples = 0
+        self.target_index = 0
         self.reset = reset
         self.requested_at = 0
         self.node = node
@@ -20,6 +21,7 @@ class TargetSession:
         if request.layout and not 1 <= request.samples <= 100:
             response.message = '布局采样数应在 1 到 100 之间'
             return response
+        self.target_index = request.target_index
         self.layout_samples = request.samples if request.layout else 0
         self.reset()
         self.latest = self.token = request.token

@@ -1,4 +1,5 @@
 #pragma once
+#include <engineer_msg/msg/icp_diagnostics.hpp>
 #include <engineer_msg/msg/vision_frame.hpp>
 
 #include "vision_core/mineral_layout.hpp"
@@ -14,10 +15,12 @@
 #include <tf2_ros/transform_listener.h>
 #include <vision_msgs/msg/detection2_d_array.hpp>
 #include <mutex>
+#include <boost/asio/thread_pool.hpp>
 
 namespace icp_registration
 {
 using vision_core::PointCloud;
+using Diagnostics = engineer_msg::msg::IcpDiagnostics;
 using Layout = engineer_msg::msg::MineralLayout;
 using vision_core::RegistrationConfig;
 class IcpRegistrationNode : public rclcpp::Node
@@ -33,13 +36,15 @@ class IcpRegistrationNode : public rclcpp::Node
   bool fresh(const builtin_interfaces::msg::Time& stamp) const;
   RegistrationConfig config_;
   void processLayout(const geometry_msgs::msg::PoseArray& raw, unsigned samples,
-                     const Eigen::Isometry3d& to_base, const vision_core::Projection& view);
+                     const Eigen::Isometry3d& to_base, const vision_core::Projection& view,
+                     Diagnostics& diagnostics);
   vision_core::LayoutWindow window_;
   vision_core::LayoutSettings layout_;
   std::string base_frame_;
+  rclcpp::Publisher<Diagnostics>::SharedPtr diagnostics_pub_;
   rclcpp::Publisher<Layout>::SharedPtr layout_pub_;
   std::string target_frame_, camera_frame_;
-  double max_data_age_{1.5};
+  double max_data_age_{2.0};
   bool publish_tf_{true}, log_debug_{true};
   int log_every_n_{10};
   size_t frame_count_{0};
@@ -50,7 +55,9 @@ class IcpRegistrationNode : public rclcpp::Node
   vision_msgs::msg::Detection2DArray::ConstSharedPtr detections_;
   std::mutex detections_mutex_;
   rclcpp::CallbackGroup::SharedPtr detection_group_;
-  std::unique_ptr<vision_core::RegistrationModel> model_;
+  std::vector<std::unique_ptr<vision_core::RegistrationModel>> models_;
+  std::unique_ptr<boost::asio::thread_pool> pool_;
+  size_t workers_{1};
   sensor_msgs::msg::PointCloud2::ConstSharedPtr source_message_;
   Eigen::Matrix4f ply_to_energy_{Eigen::Matrix4f::Identity()};
   std::vector<std::optional<Eigen::Matrix4f>> last_transforms_;

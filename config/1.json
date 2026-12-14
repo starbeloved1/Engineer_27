@@ -8,9 +8,10 @@
   "start_bridge": true,
   "parameters": {
     "engineer_mtc": {
+      "pick": {"multi_target": true},
       "execution": {
         "automatic": false,
-        "target_wait_timeout": 3.0,
+        "target_wait_timeout": 10.0,
         "mode": "step"
       }
     },

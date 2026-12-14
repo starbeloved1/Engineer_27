@@ -1,4 +1,4 @@
-use_mock_hardware: false # true：模拟硬件；false：接真实 MCU。
+use_mock_hardware: true # true：模拟硬件；false：接真实 MCU。
 serial_port: /dev/ttyACM0 # auto：自动读取
 baud_rate: 115200
 tx_rate: 20.0 # Hz，周期发送最新目标，不积压历史目标

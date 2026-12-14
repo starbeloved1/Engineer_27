@@ -241,10 +241,10 @@ class YoloDetector(Node):
                                           str(int(class_id)), confidence)
         # 锁住整组框及其顺序。数组下标是本轮 ROI 编号，与六矿物理编号无关。
         samples = self.session.layout_samples
-        minimum = 3 if samples else 1
+        minimum = 3 if samples else self.session.target_index + 1
         if (self.locked_detections is None and self.session.eligible(message.header)
                 and len(detections.detections) >= minimum):
-            tag = f'layout:{samples}' if samples else 'locked'
+            tag = f'layout:{samples}' if samples else f'locked:{self.session.target_index}'
             for detection in detections.detections:
                 detection.id = f'{tag}:{self.session.token}'
             self.locked_detections = deepcopy(detections.detections)

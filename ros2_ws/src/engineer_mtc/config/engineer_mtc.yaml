@@ -18,26 +18,34 @@ engineer_mtc:
 
     execution:
       automatic: false # true 仅接受 start，连续执行
-      target_wait_timeout: 3.0 # s，锁框和连续取样共用
-      mode: auto # 手动流程：auto 连续执行；step 每阶段等待
+      target_wait_timeout: 5.0 # s，锁框和连续取样共用
+      mode: step # 手动流程：auto 连续执行；step 每阶段等待
       max_joint_age: 1.0 # s
       hardware_status_timeout: 0.2 # s，执行须有新鲜硬件状态
 
     pick:
-      multi_target: false # mode 2 多矿，手动可预览，执行需存矿协议
+      detection_topic: /vision/yolo/detections
+      detection_max_age: 1.0 # 开始规划前只检查 YOLO 消息采集／接收时效，s
+      multi_target: true # mode 2 多矿，手动可预览，执行需存矿协议
       pick_order: [1, 2, 4] # 初始画面顶部为 0，顺时针
       storage_timeout: 10.0 # s，包含交还控制器
       pose_topic: /vision/icp/object_poses # 物体原点／轴向为 URDF energy_link，header 指定表达参考系
       target_index: 0 # 锁定的原始检测框编号
       target_average_samples: 5 # 最近连续有效位姿取平均
       target_average_max_age: 5.0
-      max_target_age: 1.5 # 最新视觉观测有效期，s
+      max_target_age: 2.0 # 最新视觉观测有效期，s
       planning_pipeline: ompl
       planner_id: RRTConnectkConfigDefault
       planning_time: 5.0 # s，规划预算
       planning_attempts: 10 # OMPL 规划尝试次数
       max_ik_solutions: 20 # 预抓取 IK 候选解上限
-      max_task_solutions: 20 # 每次 Task.plan() 的完整解数量上限
+      approach_half_angle_deg: 30.0 # 多矿绕矿轴搜索半角
+      approach_step_deg: 10.0
+      paths_per_ik: 2 # 每个有效 IK 独立规划次数
+      max_pick_candidates: 20 # 完整三阶段候选上限
+      planning_total_timeout: 10.0 # 单颗矿规划总预算，秒
+      jump_threshold: 4.0 # 相对平均步长倍率
+      max_joint_step_deg: 10.0 # 笛卡尔 IK 逐关节步长上限
       cartesian_step: 0.005 # m，直线插值步长
       object_to_tcp_xyz: [0.0, 0.0, 0.0] # m，抓取视觉输出的物体原点
       object_to_tcp_rpy: [0.0, 0.0, 0.0] # rad，TCP 与物体坐标系同向

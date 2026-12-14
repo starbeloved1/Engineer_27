@@ -53,7 +53,7 @@ class LayoutCloud:
             self.centers.append(center[:2]*500/.6+[320,240])
         self.cloud = create_cloud_xyz32(Header(frame_id='fixture_optical'), np.vstack(obs).astype('f'))
 
-    def feed(self, token, layout=True):
+    def feed(self, token, layout=True, target_index=0):
         header = Header(stamp=self.node.get_clock().now().to_msg(), frame_id='fixture_optical')
         self.model.publish(self.source)
         self.camera.publish(CameraInfo(header=header, width=640, height=480,
@@ -62,7 +62,7 @@ class LayoutCloud:
         if not token:
             self.centers.reverse()
         for u,v in self.centers:
-            d = Detection2D(header=header, id=(f'layout:5:{token}' if layout else f'locked:{token}') if token else '')
+            d = Detection2D(header=header, id=(f'layout:5:{token}' if layout else f'locked:{target_index}:{token}') if token else '')
             d.bbox.center.position.x, d.bbox.center.position.y = float(u), float(v)
             d.bbox.size_x = d.bbox.size_y = 73.
             boxes.detections.append(d)

@@ -22,7 +22,7 @@ struct RegistrationConfig
   double voxel_size{0.006}, max_corr_dist{1.0}, sor_std_mul{2.0};
   double max_range{1.5}, bbox_shrink_ratio{0.0};
   double inlier_distance{.012}, max_registration_rmse{.007};
-  double min_inlier_ratio{.55}, min_axis_coverage{.5}, min_direction_gap{.0002};
+  double min_inlier_ratio{.55}, min_axis_coverage{.5};
   bool centroid_init{true}, use_prev_init{true};
   bool flip_initial_direction{false};  // 回退初值绕模型 X 轴翻转 180 度，交换 Z 轴两端
 };
@@ -32,8 +32,9 @@ struct RegistrationResult
   Eigen::Matrix4f transform{Eigen::Matrix4f::Identity()};
   double rmse{std::numeric_limits<double>::infinity()}, inlier_ratio{0}, axis_coverage{0};
   double capped_rmse{std::numeric_limits<double>::infinity()};
-  std::optional<double> direction_gap;
-  bool ambiguous{false};
+  const char* initialization{"centroid"};
+  int iterations{0}, attempts{0};
+  double pca_ms{0}, icp_ms{0};
   bool converged{false}, accepted{false};
 };
 
@@ -42,7 +43,7 @@ PointCloud::Ptr removeOutliers(const PointCloud& cloud, int mean_k, double std_m
 PointCloud::Ptr loadModel(const std::string& path, double scale, int sample_points,
                           double voxel_size);
 std::vector<cv::Point2f> projectPoints(const PointCloud& cloud, const cv::Matx33d& camera_matrix);
-// 模型只在 CAD 更新时重建。所有框、方向和采集代次共享只读索引。
+// 模型只在 CAD 更新时重建。各工作任务共享只读模型点云，分别持有搜索索引。
 class RegistrationModel
 {
 public:

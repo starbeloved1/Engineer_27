@@ -1,0 +1,20 @@
+# Locked detector index, independent of hexagon numbering. Distances in metres.
+uint32 roi_id
+uint32 raw_points
+uint32 sor_points
+uint32 voxel_points
+string initialization
+uint32 attempts
+uint32 iterations
+bool converged
+bool accepted
+string reason
+float64 rmse
+float64 capped_rmse
+float64 inlier_ratio
+float64 axis_coverage
+float64 extract_ms
+float64 filter_ms
+float64 pca_ms
+float64 icp_ms
+float64 total_ms

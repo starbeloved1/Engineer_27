@@ -68,13 +68,16 @@ double distance(const MineralLayout& a, const MineralLayout& b)
 } // namespace
 
 std::optional<MineralLayout> estimateLayout(const std::vector<MineralObservation>& obs,
-                                            const Projection& view, const LayoutSettings& cfg)
+                                            const Projection& view, const LayoutSettings& cfg, LayoutDiagnostics* report)
 {
+  if (report) *report = {};
   // 限制异常检测数量，避免组合爆炸。按内点数从多到少尝试。
   const int n = static_cast<int>(obs.size());
+  if (report && n < cfg.minimum) report->reason = "too_few_observations";
   if (cfg.minimum < 3 || cfg.minimum > 6 || n > 8 || n < cfg.minimum || !std::isfinite(view.fx) ||
       !std::isfinite(view.fy) || view.fx <= 0 || view.fy <= 0)
     return {};
+  if(report) report->reason="radius_or_position";
   const double angle = cfg.axis_deg * M_PI / 180.;
   std::array<int, 6> ids{}, slots{};
   for (int count = std::min(6, n); count >= cfg.minimum; --count)
@@ -113,8 +116,14 @@ std::optional<MineralLayout> estimateLayout(const std::vector<MineralObservation
         const double e = (slot.translation() - a.position).norm();
         const double theta =
             std::acos(std::min(1., std::abs(slot.linear().col(2).dot(a.axis.normalized()))));
-        if (e > cfg.residual || theta > angle)
+        if (e > cfg.residual) return;
+        fit.max_axis_deg = std::max(fit.max_axis_deg, theta * 180. / M_PI);
+        if (theta > angle)
+        {
+          if (report && (!report->max_axis_deg || fit.max_axis_deg < report->max_axis_deg))
+            *report = {"axis", fit.max_axis_deg};
           return;
+        }
         fit.observed[slots[i]] = true;
         fit.error += e * e;
         score += e * e / (cfg.residual * cfg.residual) + theta * theta / (angle * angle);
@@ -164,11 +173,13 @@ std::optional<MineralLayout> estimateLayout(const std::vector<MineralObservation
     std::sort(fits.begin(), fits.end(),
               [](const auto& a, const auto& b) { return a.first < b.first; });
     auto& best = fits.front();
+    if (report) report->reason = "ambiguous_layout";
     if (!number(best.second, view))
       return {};
     for (size_t j = 1; j < fits.size() && fits[j].first <= best.first + .05; ++j)
       if (!number(fits[j].second, view) || distance(best.second, fits[j].second) > cfg.stability)
         return {};
+    if (report) *report = {"ok", best.second.max_axis_deg};
     return best.second;
   }
   return {};
@@ -176,14 +187,15 @@ std::optional<MineralLayout> estimateLayout(const std::vector<MineralObservation
 
 std::optional<MineralLayout> LayoutWindow::push(const std::vector<MineralObservation>& obs,
                                                 const Projection& view, const LayoutSettings& cfg,
-                                                int64_t stamp, size_t required)
+                                                int64_t stamp, size_t required, LayoutDiagnostics* report)
 {
+  if (report) report->reason = "duplicate_or_complete";
   if (stamp <= stamp_ || !required || frames_.size() >= required)
     return {};
   stamp_ = stamp;
   if (!view_)
     view_ = view;
-  const auto fit = estimateLayout(obs, *view_, cfg);
+  const auto fit = estimateLayout(obs, *view_, cfg, report);
   if (!fit)
   {
     frames_.clear();
@@ -191,7 +203,10 @@ std::optional<MineralLayout> LayoutWindow::push(const std::vector<MineralObserva
   }
   if (std::any_of(frames_.begin(), frames_.end(),
                   [&](const auto& f) { return distance(f, *fit) > cfg.stability; }))
+  {
+    if (report) report->reason = "unstable";
     frames_.clear();
+  }
   frames_.push_back(*fit);
   MineralLayout fused;
   Matrix sum = Matrix::Zero();

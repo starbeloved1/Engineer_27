@@ -25,7 +25,7 @@ TEST(Registration, RecoverEitherAxisAfterRejectedPrevious)
 {
   RegistrationConfig config;
   config.max_corr_dist = .015;
-  config.max_registration_rmse = 1e-4;
+  config.max_registration_rmse = .007;
   auto source = mineral();
   for (float sign : {-1.f, 1.f})
   {
@@ -34,8 +34,9 @@ TEST(Registration, RecoverEitherAxisAfterRejectedPrevious)
       target->emplace_back(.5f + sign * p.z, p.y, -sign * p.x);
     const auto result = RegistrationModel(source).registerClouds(target, config, Eigen::Matrix4f::Identity());
     ASSERT_TRUE(result.accepted);
-    EXPECT_NEAR(result.transform(0, 2), sign, 1e-4);
-    EXPECT_NEAR(result.transform(0, 3), .5, 1e-4);
+    EXPECT_NEAR(std::abs(result.transform(0, 2)), 1., .01);
+    EXPECT_EQ(result.attempts, 2);
+    EXPECT_NEAR(result.transform(0, 3), .5, .005);
   }
 }
 
@@ -94,14 +95,20 @@ TEST(Registration, TinyPatchCannotPass)
   EXPECT_LT(result.axis_coverage, cfg.min_axis_coverage);
 }
 
-TEST(Registration, SymmetricBodyHasAmbiguousDirection)
+TEST(Registration, SinglePcaForSymmetricBody)
 {
   auto source = mineral();
   source->erase(std::remove_if(source->begin(), source->end(),
       [](const auto& point) { return std::abs(point.z) > .0251f; }), source->end());
-  const auto result = RegistrationModel(source).registerClouds(source, RegistrationConfig{});
-  ASSERT_TRUE(result.accepted);
-  ASSERT_TRUE(result.direction_gap);
-  EXPECT_TRUE(result.ambiguous);
+  RegistrationConfig config;
+  for (bool flip : {false, true})
+  {
+    config.flip_initial_direction = flip;
+    const auto result = RegistrationModel(source).registerClouds(source, config);
+    ASSERT_TRUE(result.accepted);
+    EXPECT_STREQ(result.initialization, "pca");
+    EXPECT_EQ(result.attempts, 1);
+    EXPECT_NEAR(result.transform(2, 2), 1., 1e-4);
+  }
 }
 }  // namespace

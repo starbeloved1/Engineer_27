@@ -4,7 +4,7 @@
   "use_rviz": true,
   "parameters": {
     "engineer_mtc": {
-      "execution": {"automatic": true, "target_wait_timeout": 3.0},
+      "execution": {"automatic": true, "target_wait_timeout": 5.0},
       "pick": {"multi_target": true, "pick_order": [1, 2, 4], "storage_timeout": 10.0}
     },
     "serial_driver": {

@@ -165,6 +165,15 @@ bool TargetProcessor::ready(uint8_t mode)
   if (mode != 2 && mode != 3) return false;
   if (runtime_.supervised_ && runtime_.ready_mode_ != mode) return false;
   std::lock_guard<std::mutex> lock(runtime_.input_mutex_);
+  if (mode == 2)
+  {
+    if (!detections_) return false;
+    const double age = (node_.now() - rclcpp::Time(detections_->header.stamp)).seconds();
+    return age >= -.1 && age <= pick_.settings.detection_max_age &&
+           std::chrono::duration<double>(std::chrono::steady_clock::now() - detections_received_).count()
+               <= pick_.settings.detection_max_age &&
+           runtime_.lock_[0]->service_is_ready() && runtime_.unlock_[0]->service_is_ready();
+  }
   auto &input = mode == 2 ? pick_ : exchange_;
   return input.ready && input.latest &&
          (node_.now() - rclcpp::Time(input.latest->header.stamp)).seconds() <= input.settings.max_age &&
@@ -200,7 +209,7 @@ void TargetProcessor::updateVision(MtcRuntime::Frame::ConstSharedPtr frame, Targ
 
 void TargetProcessor::release()
 {
-  const auto token = runtime_.session.token.exchange(0);
+  const auto token = runtime_.session.capture_token.exchange(0);
   if (!token || !rclcpp::ok()) return;
   auto request = std::make_shared<MtcRuntime::Lock::Request>();
   request->token = token;
@@ -214,6 +223,18 @@ void TargetProcessor::release()
   {
     RCLCPP_WARN(node_.get_logger(), "视觉解锁请求失败: %s", e.what());
   }
+}
+
+void TargetProcessor::subscribePickDetections()
+{
+  detection_sub_ = node_.create_subscription<vision_msgs::msg::Detection2DArray>(
+      pick_.settings.detection_topic, rclcpp::QoS(1).reliable(),
+      [this](vision_msgs::msg::Detection2DArray::ConstSharedPtr message)
+      {
+        std::lock_guard<std::mutex> lock(runtime_.input_mutex_);
+        detections_ = message;
+        detections_received_ = std::chrono::steady_clock::now();
+      });
 }
 
 void TargetProcessor::subscribeLayout()
@@ -239,6 +260,8 @@ TargetProcessor::Layout::ConstSharedPtr TargetProcessor::prepare(uint8_t mode, b
   auto request = std::make_shared<MtcRuntime::Lock::Request>();
   request->token = token;
   request->layout = batch;
+  request->target_index = mode == 2 && !batch ? input.settings.index : 0;
+  runtime_.session.capture_token = token;
   request->samples = input.settings.average_samples;
   auto pending = client->async_send_request(request);
   bool accepted = false;
@@ -304,7 +327,9 @@ TargetProcessor::Layout::ConstSharedPtr TargetProcessor::prepare(uint8_t mode, b
       }
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
-    throw std::runtime_error(batch ? "六矿布局采集超时" : previous < 0 ? "等待目标锁框超时" : "连续有效视觉采样超时");
+    if (!accepted) throw std::runtime_error("锁框服务应答超时");
+    if (batch) throw std::runtime_error("六矿布局采集超时");
+    throw std::runtime_error(previous < 0 ? "锁框已受理，等待有效业务帧超时" : "连续有效视觉采样超时");
   }
   catch (...)
   {

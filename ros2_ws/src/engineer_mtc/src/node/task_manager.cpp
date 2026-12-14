@@ -40,7 +40,7 @@ void TaskManager::monitor()
     feedback_.publishStatus();
   if (token && token == runtime_.session.token && !runtime_.session.cancel_requested &&
       (current != runtime_.session.required_mode || epoch != runtime_.session.required_epoch ||
-       (runtime_.supervised_ && runtime_.ready_mode_ != current)))
+       (runtime_.session.capture_token && runtime_.supervised_ && runtime_.ready_mode_ != current)))
   {
     Response response;
     cancel(response, "控制模式、代次或视觉链路已改变");
@@ -116,6 +116,8 @@ void TaskManager::request(PlanRequest request, bool automatic, Response &respons
     std::lock_guard<std::mutex> lock(runtime_.state_mutex_);
     auto &s = runtime_.status_;
     id = ++s.task_id;
+    s.vision_token = vision ? std::chrono::system_clock::now().time_since_epoch().count() : 0;
+    if (vision) runtime_.session.token = s.vision_token;
     s.required_mode = current;
     s.hardware_mode = current;
     s.task_type = current == 3                    ? Status::TASK_EXCHANGE
@@ -128,8 +130,6 @@ void TaskManager::request(PlanRequest request, bool automatic, Response &respons
     s.pick_index = s.target_id = 0;
   }
   if (multi_.enabled()) feedback_.clearLayout();
-  if (vision)
-    runtime_.session.token = std::chrono::system_clock::now().time_since_epoch().count();
   feedback_.setStatus(vision ? Status::WAITING_TARGET : Status::PLANNING, 0,
                       batch ? "等待六矿布局" : vision ? "等待本次任务锁框" : "准备测试任务");
   if (automatic)
@@ -164,6 +164,7 @@ void TaskManager::run(PlanRequest request, Response &response)
     {
       if (runtime_.session.token)
         target_.prepare(runtime_.session.required_mode);
+      if (request == PlanRequest::Vision) target_.release();
       if (runtime_.session.cancel_requested)
         throw std::runtime_error("任务已取消");
       feedback_.setStatus(Status::PLANNING, 0, "正在规划");
@@ -227,6 +228,7 @@ void TaskManager::finish(uint8_t phase, uint8_t stage, const std::string &detail
 {
   plan_valid_ = false;
   multi_.reset();
+  runtime_.session.token = 0;
   target_.release();
   feedback_.setStatus(phase, stage, detail);
 }

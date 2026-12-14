@@ -1,6 +1,9 @@
 #include "icp_registration/icp_registration_node.hpp"
 
 #include <algorithm>
+#include <boost/asio/post.hpp>
+#include <future>
+#include <atomic>
 #include <charconv>
 #include <cmath>
 #include <pcl/common/transforms.h>
@@ -15,26 +18,50 @@ namespace
 {
 using ColorCloud = pcl::PointCloud<pcl::PointXYZRGB>;
 
+using Clock = std::chrono::steady_clock;
+double ms(Clock::time_point start)
+{
+  return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+}
+struct RoiResult
+{
+  ColorCloud roi, target;
+  RegistrationResult fit;
+};
+
 struct Capture
 {
   uint64_t token = 0;
-  unsigned samples = 0;  // 0 = 单矿
+  size_t index = 0;
+  unsigned samples = 0; // 0 = 单矿
 };
 
-Capture capture(const vision_msgs::msg::Detection2DArray& detections)
+Capture capture(const vision_msgs::msg::Detection2DArray &detections)
 {
-  if (detections.detections.empty()) return {};
+  if (detections.detections.empty())
+    return {};
   std::string_view id = detections.detections.front().id;
   Capture result;
-  const char* end = id.data() + id.size();
-  if (id.substr(0,7) == "layout:")
+  const char *end = id.data() + id.size();
+  if (id.substr(0, 7) == "layout:")
   {
-    auto count = std::from_chars(id.data()+7, end, result.samples);
-    if (count.ec != std::errc{} || count.ptr == end || *count.ptr != ':' ||
-        result.samples == 0 || result.samples > 100) return {};
-    id.remove_prefix(count.ptr+1-id.data());
+    auto count = std::from_chars(id.data() + 7, end, result.samples);
+    if (count.ec != std::errc{} || count.ptr == end || *count.ptr != ':' || result.samples == 0 ||
+        result.samples > 100)
+      return {};
+    id.remove_prefix(count.ptr + 1 - id.data());
   }
-  else if (id.substr(0,7) == "locked:") id.remove_prefix(7);
+  else if (id.substr(0, 7) == "locked:")
+  {
+    id.remove_prefix(7);
+    if (id.find(':') != std::string_view::npos)
+    {
+      auto roi = std::from_chars(id.data(), end, result.index);
+      if (roi.ec != std::errc{} || roi.ptr == end || *roi.ptr != ':')
+        return {};
+      id.remove_prefix(roi.ptr + 1 - id.data());
+    }
+  }
   else return {};
   auto token = std::from_chars(id.data(), end, result.token);
   if (token.ec != std::errc{} || token.ptr != end || !result.token) return {};
@@ -74,7 +101,7 @@ ColorCloud attachColors(const PointCloud& filtered, const PointCloud::Ptr& roi,
   }
   return output;
 }
-}  // namespace
+} // namespace
 
 IcpRegistrationNode::IcpRegistrationNode(const rclcpp::NodeOptions& options)
     : Node("icp_registration", options)
@@ -113,7 +140,7 @@ IcpRegistrationNode::IcpRegistrationNode(const rclcpp::NodeOptions& options)
   ply_to_energy_.block<3, 1>(0, 3) =
       Eigen::Vector3d(energy_xyz[0], energy_xyz[1], energy_xyz[2]).cast<float>();
   target_frame_ = declare_parameter<std::string>("target_frame", "camera_link");
-  max_data_age_ = declare_parameter<double>("max_data_age", 1.5);
+  max_data_age_ = declare_parameter<double>("max_data_age", 2.0);
   publish_tf_ = declare_parameter<bool>("publish_tf", true);
   log_debug_ = declare_parameter<bool>("log_debug", true);
   log_every_n_ = declare_parameter<int>("log_every_n", 10);
@@ -135,7 +162,10 @@ IcpRegistrationNode::IcpRegistrationNode(const rclcpp::NodeOptions& options)
   READ_CONFIG(max_registration_rmse);
   READ_CONFIG(min_inlier_ratio);
   READ_CONFIG(min_axis_coverage);
-  READ_CONFIG(min_direction_gap);
+  const int workers = declare_parameter<int>("icp_workers", 3);
+  if (workers < 1 || workers > 8) throw std::invalid_argument("icp_workers 须在 1 到 8 之间");
+  workers_ = workers;
+  pool_ = std::make_unique<boost::asio::thread_pool>(workers_);
   READ_CONFIG(centroid_init);
   READ_CONFIG(flip_initial_direction);
   READ_CONFIG(use_prev_init);
@@ -151,7 +181,7 @@ IcpRegistrationNode::IcpRegistrationNode(const rclcpp::NodeOptions& options)
   for (const auto value :
        {config_.voxel_size, config_.max_corr_dist, config_.sor_std_mul, config_.max_range,
         config_.bbox_shrink_ratio, config_.inlier_distance, config_.max_registration_rmse,
-        config_.min_inlier_ratio, config_.min_axis_coverage, config_.min_direction_gap,
+        config_.min_inlier_ratio, config_.min_axis_coverage,
         max_data_age_, layout_.radius, layout_.residual, layout_.axis_deg, layout_.stability})
     if (!std::isfinite(value) || value < 0)
       throw std::invalid_argument("配准与先验参数必须为有限非负值");
@@ -162,6 +192,8 @@ IcpRegistrationNode::IcpRegistrationNode(const rclcpp::NodeOptions& options)
       max_data_age_ <= 0 || log_every_n_ < 0 || layout_.minimum < 3 || layout_.minimum > 6 ||
       layout_.residual <= 0 || layout_.stability <= 0 || layout_.axis_deg <= 0 || layout_.axis_deg >= 90)
     throw std::invalid_argument("迭代数、点数、距离、框收缩、分数、超时或六矿布局参数无效");
+  diagnostics_pub_ = create_publisher<Diagnostics>(pose_topic + "/diagnostics",
+      rclcpp::QoS(1).reliable().transient_local());
   layout_pub_ = create_publisher<Layout>(pose_topic + "/layout", 1);
   frame_pub_ = create_publisher<engineer_msg::msg::VisionFrame>(pose_topic + "/session", 1);
   pose_pub_ = create_publisher<geometry_msgs::msg::PoseArray>(pose_topic, 10);
@@ -214,7 +246,10 @@ IcpRegistrationNode::IcpRegistrationNode(const rclcpp::NodeOptions& options)
           return;
         PointCloud cloud;
         pcl::fromROSMsg(*message, cloud);
-        model_ = std::make_unique<RegistrationModel>(voxelDownsample(cloud, config_.voxel_size));
+        const auto model = voxelDownsample(cloud, config_.voxel_size);
+        models_.clear();
+        for (size_t i=0; i<workers_; ++i)
+          models_.push_back(std::make_unique<RegistrationModel>(model));
         last_transforms_.clear();
         window_.reset();
         source_message_ = message;
@@ -278,7 +313,8 @@ void IcpRegistrationNode::checkTimeout()
 }
 
 void IcpRegistrationNode::processLayout(const geometry_msgs::msg::PoseArray& raw, unsigned samples,
-                                        const Eigen::Isometry3d& to_base, const Projection& view)
+                                        const Eigen::Isometry3d& to_base, const Projection& view,
+                                        Diagnostics& diagnostics)
 {
   std::vector<MineralObservation> observations;
   for (const auto& pose : raw.poses)
@@ -286,8 +322,19 @@ void IcpRegistrationNode::processLayout(const geometry_msgs::msg::PoseArray& raw
     const Eigen::Matrix4d m = to_base.matrix() * transformFromPose(pose).cast<double>();
     observations.push_back({m.block<3,1>(0,3), m.block<3,1>(0,2)});
   }
-  auto fit = window_.push(observations, view, layout_, rclcpp::Time(raw.header.stamp).nanoseconds(), samples);
+  LayoutDiagnostics report;
+  auto fit = window_.push(observations, view, layout_, rclcpp::Time(raw.header.stamp).nanoseconds(), samples, &report);
+  if (log_debug_ && log_every_n_ && ((frame_count_-1) % log_every_n_ == 0 || !fit || window_.size()==samples))
+    RCLCPP_INFO(get_logger(),"layout observed=%zu samples=%zu/%u reason=%s radius=%.4f residual=%.4f axis=%.2f",
+      observations.size(),window_.size(),samples,report.reason,fit?fit->radius:0.,fit?fit->error:0.,report.max_axis_deg);
+  diagnostics.reason = report.reason;
+  diagnostics.samples = window_.size();
+  diagnostics.max_axis_deg = report.max_axis_deg;
   if (!fit) return;
+  diagnostics.layout_fitted = true;
+  diagnostics.radius = fit->radius;
+  diagnostics.fitting_error = fit->error;
+  diagnostics.observed = fit->observed;
   Layout msg;
   msg.header = raw.header;
   msg.header.frame_id = base_frame_;
@@ -300,13 +347,13 @@ void IcpRegistrationNode::processLayout(const geometry_msgs::msg::PoseArray& raw
   msg.observed = fit->observed;
   msg.observation_count = std::count(msg.observed.begin(),msg.observed.end(),true);
   for (int i=0;i<6;++i) msg.poses[i] = poseFromTransform(fit->pose(i).matrix().cast<float>());
-  layout_pub_->publish(msg);
+  std::lock_guard<std::mutex> lock(detections_mutex_);
+  if (detections_ && capture(*detections_).token==token_ && fresh(msg.header.stamp))
+    layout_pub_->publish(msg);
 }
 
 void IcpRegistrationNode::receiveCloud(const sensor_msgs::msg::PointCloud2::ConstSharedPtr& message)
 {
-  ++frame_count_;
-  const bool log = log_debug_ && log_every_n_ > 0 && frame_count_ % log_every_n_ == 0;
   auto header = message->header;
   if (!target_frame_.empty())
     header.frame_id = target_frame_;
@@ -324,23 +371,49 @@ void IcpRegistrationNode::receiveCloud(const sensor_msgs::msg::PointCloud2::Cons
     last_transforms_.clear();
     window_.reset();
     token_ = token;
+    frame_count_=0;
   }
-  if (!detections || !model_ || model_->cloud().empty() || camera_k_(2, 2) == 0 ||
+  // 空闲时仅保留检测／相机接收，不转换点云或运行 SOR、PCA、ICP。
+  // 解锁后清除上轮输出；mode 2 的就绪由 YOLO 消息时效决定。
+  if (!token)
+  {
+    if (output_active_ || last_input_) publishEmpty(header);
+    last_input_.reset();
+    return;
+  }
+  const auto frame_start = Clock::now();
+  Diagnostics diagnostics;
+  diagnostics.header = header;
+  diagnostics.token = token;
+  diagnostics.detections = detections->detections.size();
+  diagnostics.samples_required = request.samples;
+  diagnostics.reason = "ok";
+  auto reportFrame = [&] {
+    diagnostics.frame_ms = ms(frame_start);
+    diagnostics_pub_->publish(diagnostics);
+  };
+  auto failed = [&](const char* reason, const std::string& detail = {}) {
+    diagnostics.reason = reason;
+    diagnostics.detail = detail;
+    reportFrame();
+    publishEmpty(header);
+  };
+  if (!detections || models_.empty() || models_.front()->cloud().empty() || camera_k_(2, 2) == 0 ||
       !fresh(message->header.stamp) ||
       !fresh(detections->header.stamp))
   {
     RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 3000,
         "配准输入不可用: detection=%d model=%d camera=%d cloud_age=%.3fs detection_age=%.3fs limit=%.3fs",
-        static_cast<int>(!!detections), static_cast<int>(model_ && !model_->cloud().empty()),
+        static_cast<int>(!!detections), static_cast<int>(!models_.empty() && !models_.front()->cloud().empty()),
         static_cast<int>(camera_k_(2, 2) != 0),
         (now() - rclcpp::Time(message->header.stamp, get_clock()->get_clock_type())).seconds(),
         detections ? (now() - rclcpp::Time(detections->header.stamp, get_clock()->get_clock_type())).seconds() : -1.0,
         max_data_age_);
-    publishEmpty(header);
+    failed("input", camera_k_(2, 2) == 0 ? "缺少相机内参" :
+        models_.empty() || models_.front()->cloud().empty() ? "模型为空" : "点云或检测已过期");
     return;
   }
   ready_ = !camera_frame_.empty() && detections->header.frame_id == camera_frame_;
-  last_input_ = now();
   if (detections->detections.empty())
   {
     ready_ = ready_ && tf_buffer_->canTransform(base_frame_, header.frame_id, header.stamp);
@@ -356,9 +429,12 @@ void IcpRegistrationNode::receiveCloud(const sensor_msgs::msg::PointCloud2::Cons
     RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000,
                         "检测框与 CameraInfo 坐标系不一致或为空: detections=%s, camera=%s",
                         detections->header.frame_id.c_str(), camera_frame_.c_str());
-    publishEmpty(header);
+    failed("frame_mismatch");
     return;
   }
+  ++frame_count_;
+  const bool log = log_debug_ && log_every_n_ > 0 && (frame_count_-1) % log_every_n_ == 0;
+  const auto start = Clock::now();
   PointCloud input;
   pcl::fromROSMsg(*message, input);
   const bool has_color =
@@ -415,31 +491,52 @@ void IcpRegistrationNode::receiveCloud(const sensor_msgs::msg::PointCloud2::Cons
   {
     RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "投影或输出坐标系 TF 不可用: %s",
                          error.what());
-    publishEmpty(header);
+    failed("projection_tf", error.what());
     return;
   }
   // 投影使用 CameraInfo 所属光学坐标系；框内取点仍保留输入 XYZ，随后统一转到 target_frame。
   // RGB 纹理和 align_depth 不意味着原始点云 XYZ 已在彩色坐标系。
+  const double conversion = ms(start);
   PointCloud projection_cloud;
-  pcl::transformPointCloud(cloud, projection_cloud, to_camera);
+  if (!cloud.empty())
+    pcl::transformPointCloud(cloud, projection_cloud, to_camera);
   const auto uv = projectPoints(projection_cloud, camera_k_);
   ColorCloud roi_all, target_all;
   PointCloud raw_aligned_all, aligned_all;
   geometry_msgs::msg::PoseArray raw_poses, poses;
+  std::vector<geometry_msgs::msg::TransformStamped> object_transforms;
   raw_poses.header = poses.header = header;
   engineer_msg::msg::VisionFrame frame;
   // 只有锁框后的数组下标能跨帧使用。未配准过的框没有初值。
   const bool reuse = token_ && config_.use_prev_init;
-  if (reuse) last_transforms_.resize(detections->detections.size());
-  for (size_t index = 0; index < detections->detections.size(); ++index)
+  if (reuse)
+    last_transforms_.resize(detections->detections.size());
+  const double projection = ms(start) - conversion;
+  const size_t count = request.samples ? detections->detections.size() : 1;
+  diagnostics.conversion_ms = conversion;
+  diagnostics.projection_ms = projection;
+  if (request.index >= detections->detections.size())
   {
-    const auto& bbox = detections->detections[index].bbox;
+    failed("index");
+    return;
+  }
+  // Preallocate before dispatch. Each worker writes only its own ROI.
+  diagnostics.rois.resize(count);
+  std::vector<RoiResult> results(count);
+  std::atomic_size_t next{0};
+  auto process = [&](size_t worker, size_t index, RoiResult &output)
+  {
+    auto& row = diagnostics.rois[index - request.index];
+    row.roi_id = index;
+    row.reason = "invalid_box";
+    const auto begin = Clock::now();
+    const auto &bbox = detections->detections[index].bbox;
     const double cx = bbox.center.position.x, cy = bbox.center.position.y;
     const double w = bbox.size_x * (1.0 - 2.0 * config_.bbox_shrink_ratio);
     const double h = bbox.size_y * (1.0 - 2.0 * config_.bbox_shrink_ratio);
-    if (!std::isfinite(cx) || !std::isfinite(cy) || !std::isfinite(w) || !std::isfinite(h) ||
-        w <= 0 || h <= 0)
-      continue;
+    if (!std::isfinite(cx) || !std::isfinite(cy) || !std::isfinite(w) || !std::isfinite(h) || w <= 0 ||
+        h <= 0)
+      return;
     auto roi = std::make_shared<PointCloud>();
     ColorCloud roi_colors;
     for (size_t i = 0; i < uv.size(); ++i)
@@ -449,43 +546,126 @@ void IcpRegistrationNode::receiveCloud(const sensor_msgs::msg::PointCloud2::Cons
         roi->push_back(cloud[i]);
         roi_colors.push_back(colors[i]);
       }
-    ColorCloud transformed_roi;
-    pcl::transformPointCloud(roi_colors, transformed_roi, to_target);
-    roi_all += transformed_roi;
-    if (roi->size() < static_cast<size_t>(config_.min_points))
-      continue;
-    auto target = removeOutliers(*roi, config_.sor_mean_k, config_.sor_std_mul);
-    const auto sor_size = target->size();
-    target = voxelDownsample(*target, config_.voxel_size);
-    auto target_colors = attachColors(*target, roi, roi_colors);
-    ColorCloud transformed_target_colors;
-    pcl::transformPointCloud(target_colors, transformed_target_colors, to_target);
-    target_all += transformed_target_colors;  // 验收失败时也提供观测云。
-    if (target->size() < static_cast<size_t>(config_.min_points))
-      continue;
-    pcl::transformPointCloud(*target, *target, to_target);
-    const auto previous = reuse ? last_transforms_[index] : std::nullopt;
-    const auto result = model_->registerClouds(target, config_, previous);
+    if (!roi_colors.empty())
+      pcl::transformPointCloud(roi_colors, output.roi, to_target);
+    const double extract = ms(begin);
+    size_t sor_size = 0;
+    double filter = 0;
+    if (roi->size() >= static_cast<size_t>(config_.min_points))
+    {
+      auto target = removeOutliers(*roi, config_.sor_mean_k, config_.sor_std_mul);
+      sor_size = target->size();
+      target = voxelDownsample(*target, config_.voxel_size);
+      auto target_colors = attachColors(*target, roi, roi_colors);
+      if (!target_colors.empty())
+        pcl::transformPointCloud(target_colors, output.target, to_target);
+      filter = ms(begin) - extract;
+      if (target->size() >= static_cast<size_t>(config_.min_points))
+      {
+        pcl::transformPointCloud(*target, *target, to_target);
+        const auto previous = reuse ? last_transforms_[index] : std::nullopt;
+        output.fit = models_[worker]->registerClouds(target, config_, previous);
+      }
+    }
+    const auto &r = output.fit;
+    row.raw_points = roi->size();
+    row.sor_points = sor_size;
+    row.voxel_points = output.target.size();
+    row.initialization = r.attempts ? r.initialization : "insufficient";
+    row.attempts = r.attempts;
+    row.iterations = r.iterations;
+    row.converged = r.converged;
+    row.accepted = r.accepted;
+    row.rmse = r.rmse;
+    row.capped_rmse = r.capped_rmse;
+    row.inlier_ratio = r.inlier_ratio;
+    row.axis_coverage = r.axis_coverage;
+    row.extract_ms = extract;
+    row.filter_ms = filter;
+    row.pca_ms = r.pca_ms;
+    row.icp_ms = r.icp_ms;
+    row.total_ms = ms(begin);
+    if (r.accepted) row.reason = "ok";
+    else if (!r.attempts) row.reason = "points";
+    else if (!r.converged) row.reason = "convergence";
+    else if (!std::isfinite(r.rmse)) row.reason = "no_inliers";
+    else if (r.rmse > config_.max_registration_rmse) row.reason = "rmse";
+    else if (r.inlier_ratio < config_.min_inlier_ratio) row.reason = "inliers";
+    else row.reason = "coverage";
     if (log)
       RCLCPP_INFO(get_logger(),
-                  "ROI[%zu]: %zu -> SOR %zu -> voxel %zu, prev=%d, converged=%d, "
-                  "rmse=%.3fmm, inliers=%.3f, coverage=%.3f, capped=%.3fmm, "
-                  "gap=%.3fmm (-1=n/a), ambiguous=%d, accepted=%d",
-                  index, roi->size(), sor_size, target->size(), previous.has_value(),
-                  result.converged, result.rmse * 1000, result.inlier_ratio, result.axis_coverage,
-                  result.capped_rmse * 1000, result.direction_gap.value_or(-.001) * 1000,
-                  result.ambiguous, result.accepted);
-    if (reuse && (!result.accepted || result.ambiguous)) last_transforms_[index].reset();
-    if (!result.accepted) continue;
+                  "ROI[%zu] %zu -> SOR %zu -> voxel %zu init=%s attempts=%d iter=%d converged=%d "
+                  "rmse=%.3fmm inliers=%.3f coverage=%.3f capped=%.3fmm accepted=%d "
+                  "ms(extract/filter/pca/icp/total)=%.2f/%.2f/%.2f/%.2f/%.2f",
+                  index, roi->size(), sor_size, output.target.size(),
+                  r.attempts ? r.initialization : "insufficient", r.attempts, r.iterations, r.converged,
+                  r.rmse * 1000, r.inlier_ratio, r.axis_coverage, r.capped_rmse * 1000, r.accepted,
+                  extract, filter, r.pca_ms, r.icp_ms, ms(begin));
+  };
+  // 每个工作任务独占搜索索引，返回前等齐所有任务，避免跨帧引用。
+  std::vector<std::future<void>> jobs;
+  for (size_t worker = 0; worker < std::min(count, workers_); ++worker)
+  {
+    auto job = std::make_shared<std::packaged_task<void()>>(
+        [&, worker]
+        {
+          for (size_t i; (i = next.fetch_add(1)) < count;)
+          {
+            {
+              std::lock_guard<std::mutex> lock(detections_mutex_);
+              if (!detections_ || capture(*detections_).token != token)
+                return;
+            }
+            process(worker, request.index + i, results[i]);
+          }
+        });
+    jobs.push_back(job->get_future());
+    boost::asio::post(*pool_, [job] { (*job)(); });
+  }
+  diagnostics.workers = jobs.size();
+  for (auto &job : jobs)
+    job.wait();
+  try
+  {
+    for (auto &job : jobs)
+      job.get();
+  }
+  catch (const std::exception &e)
+  {
+    RCLCPP_ERROR(get_logger(), "ROI 计算失败: %s", e.what());
+    ready_ = false;
+    window_.reset();
+    last_transforms_.clear();
+    failed("worker", e.what());
+    return;
+  }
+  if (!fresh(header.stamp))
+  {
+    ready_ = false;
+    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 1000, "配准结果过旧，耗时 %.1f ms", ms(start));
+    window_.reset();
+    last_transforms_.clear();
+    failed("stale");
+    return;
+  }
+  last_input_ = now();
+  for (size_t i = 0; i < count; ++i)
+  {
+    const auto index = request.index + i;
+    const auto &result = results[i].fit;
+    roi_all += results[i].roi;
+    target_all += results[i].target;
+    if (!result.accepted) {
+      if(reuse) last_transforms_[index].reset();
+      continue;
+    }
     const auto raw_pose = poseFromTransform(result.transform);
     raw_poses.poses.push_back(poseFromTransform(result.transform * ply_to_energy_));
 
     PointCloud aligned;
-    pcl::transformPointCloud(model_->cloud(), aligned, result.transform);
+    pcl::transformPointCloud(models_.front()->cloud(), aligned, result.transform);
     raw_aligned_all += aligned;
 
-    // 布局只需无符号轴线。独立位姿必须能够区分大小头，歧义帧不能用作初值。
-    if (result.ambiguous) continue;
     if (reuse) last_transforms_[index] = result.transform;
     frame.roi_ids.push_back(index);
     // 独立位姿沿用轴向规范化，布局拟合使用未经规范化的原始观测。
@@ -493,7 +673,7 @@ void IcpRegistrationNode::receiveCloud(const sensor_msgs::msg::PointCloud2::Cons
     const auto energy_pose =
         poseFromTransform(transformFromPose(axis_pose) * ply_to_energy_);
     poses.poses.push_back(energy_pose);
-    pcl::transformPointCloud(model_->cloud(), aligned, transformFromPose(axis_pose));
+    pcl::transformPointCloud(models_.front()->cloud(), aligned, transformFromPose(axis_pose));
     aligned_all += aligned;
     if (tf_broadcaster_)
     {
@@ -504,9 +684,27 @@ void IcpRegistrationNode::receiveCloud(const sensor_msgs::msg::PointCloud2::Cons
       transform.transform.translation.y = energy_pose.position.y;
       transform.transform.translation.z = energy_pose.position.z;
       transform.transform.rotation = energy_pose.orientation;
-      tf_broadcaster_->sendTransform(transform);
+      object_transforms.push_back(transform);
     }
   }
+  // 配准期间若已解锁或切换采集代次，丢弃正在计算的旧结果。
+  bool capture_changed;
+  {
+    std::lock_guard<std::mutex> lock(detections_mutex_);
+    capture_changed = !detections_ || capture(*detections_).token != token;
+  }
+  if (capture_changed)
+  {
+    ready_ = false;
+    last_transforms_.clear();
+    window_.reset();
+    last_input_.reset();
+    token_ = 0;  // 清空消息必须表示解锁，不能继续携带已结束的代次。
+    publishEmpty(header);
+    return;
+  }
+  if (tf_broadcaster_ && !object_transforms.empty())
+    tf_broadcaster_->sendTransform(object_transforms);
   roi_pub_->publish(cloudMessage(roi_all, header));
   target_pub_->publish(cloudMessage(target_all, header));
   raw_aligned_pub_->publish(cloudMessage(raw_aligned_all, header));
@@ -520,32 +718,47 @@ void IcpRegistrationNode::receiveCloud(const sensor_msgs::msg::PointCloud2::Cons
   try
   {
     // 动态关节 TF 可能晚于点云到达。纯相机调试没有基座链时不阻塞。
-    const bool connected = token_ || tf_buffer_->canTransform(base_frame_, header.frame_id, tf2::TimePointZero);
+    const bool connected =
+        token_ || tf_buffer_->canTransform(base_frame_, header.frame_id, tf2::TimePointZero);
     const auto to_base = tf2::transformToEigen(tf_buffer_->lookupTransform(
         base_frame_, header.frame_id, header.stamp, rclcpp::Duration::from_seconds(connected ? .1 : 0.)));
     if (request.samples)
     {
       // 复用投影时的光学系变换，避免额外查询手眼 TF。
       const Eigen::Isometry3d camera_from_target((to_camera * to_target.inverse()).cast<double>());
+      const auto layout_start = Clock::now();
       processLayout(raw_poses, request.samples, to_base,
-                    {camera_from_target * to_base.inverse(), camera_k_(0,0), camera_k_(1,1)});
+                    {camera_from_target * to_base.inverse(), camera_k_(0, 0), camera_k_(1, 1)}, diagnostics);
+      diagnostics.layout_ms = ms(layout_start);
+      if (log)
+        RCLCPP_INFO(get_logger(), "layout_ms=%.2f", ms(layout_start));
       frame.roi_ids.clear(); // 多矿只发送就绪心跳，位姿由布局消息承载。
     }
     else
     {
-      for (const auto& pose : poses.poses)
-        frame.targets.poses.push_back(poseFromTransform(
-            (to_base.matrix() * transformFromPose(pose).cast<double>()).cast<float>()));
+      if (poses.poses.empty()) diagnostics.reason = "registration";
+      for (const auto &pose : poses.poses)
+        frame.targets.poses.push_back(
+            poseFromTransform((to_base.matrix() * transformFromPose(pose).cast<double>()).cast<float>()));
     }
     frame.ready = ready_;
   }
-  catch (const tf2::TransformException& error)
+  catch (const tf2::TransformException &error)
   {
+    diagnostics.reason = "base_tf";
+    diagnostics.detail = error.what();
     frame.roi_ids.clear();
     ready_ = false;
     RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 3000, "取矿业务 TF 不可用: %s", error.what());
   }
-  frame_pub_->publish(frame);
+  {
+    std::lock_guard<std::mutex> lock(detections_mutex_);
+    if (!detections_ || capture(*detections_).token != token)
+      return;
+    reportFrame();
+    frame_pub_->publish(frame);
+  }
+  if(log) RCLCPP_INFO(get_logger(),"ROI=%zu workers=%zu conversion_ms=%.2f projection_ms=%.2f frame_ms=%.2f", count,jobs.size(),conversion,projection,ms(start));
   output_active_ = !roi_all.empty() || !target_all.empty() || !poses.poses.empty();
 }
-}  // namespace icp_registration
+} // namespace icp_registration

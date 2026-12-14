@@ -54,7 +54,7 @@ def test_pick_live_lock_release_and_late_messages(ros):
             assert detect(10).bbox.center.position.x == 20
             assert detect(30).bbox.center.position.x == 40
             assert command(node.session, 1)
-            assert detect(50).id == 'locked:1'
+            assert detect(50).id == 'locked:0:1'
             assert detect(70).bbox.center.position.x == 60
             assert node.model.predict.call_count == 3
             assert command(node.session, 1, False)
@@ -63,7 +63,7 @@ def test_pick_live_lock_release_and_late_messages(ros):
             assert not command(node.session, 3)
             assert command(node.session, 4)
             assert command(node.session, 3, False)
-            assert detect(120).id == 'locked:4'
+            assert detect(120).id == 'locked:0:4'
             assert command(node.session, 4, False)
             assert node.session.lock(TargetLock.Request(token=5, layout=True, samples=5), TargetLock.Response()).accepted
             detect(60)
@@ -83,6 +83,12 @@ def test_pick_live_lock_release_and_late_messages(ros):
             assert node.model.predict.call_count == count
             assert command(node.session, 5, False)
             assert detect(90).bbox.center.position.x == 100
+            assert node.session.lock(TargetLock.Request(token=6, target_index=2), TargetLock.Response()).accepted
+            detect(20)
+            assert node.locked_detections is None
+            boxes.xyxy.numpy.return_value = [[x, 20, x+20, 80] for x in (80, 30, 160)]
+            node.image_callback(image(node))
+            assert [d.id for d in node.locked_detections] == ['locked:2:6'] * 3
         finally:
             node.destroy_node()
 
@@ -146,7 +152,7 @@ def test_supervisor_waits_for_exit_and_uses_latest_mode(ros):
             assert created == list(CHAINS[2])
             frame = VisionFrame(ready=True)
             frame.targets.header.stamp = node.get_clock().now().to_msg()
-            node.frame(2, frame)
+            node.detections(SimpleNamespace(header=frame.targets.header))
             assert node.state == (2, VisionStatus.READY)
             switch(3)
             switch(1)

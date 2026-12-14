@@ -9,6 +9,7 @@
 #include <engineer_msg/srv/target_lock.hpp>
 #include <chrono>
 #include <engineer_msg/msg/task_status.hpp>
+#include <engineer_msg/msg/pick_diagnostics.hpp>
 #include <geometry_msgs/msg/pose_array.hpp>
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <moveit/task_constructor/task.h>
@@ -49,7 +50,7 @@ struct MtcRuntime
   double max_joint_age_;
   std::string execution_mode_;
   bool automatic_ = false;
-  double target_wait_timeout_ = 3.;
+  double target_wait_timeout_ = 5.;
   using Lock = engineer_msg::srv::TargetLock;
   using Frame = engineer_msg::msg::VisionFrame;
   using VisionStatus = engineer_msg::msg::VisionStatus;
@@ -91,6 +92,7 @@ struct MtcRuntime
   rclcpp::Publisher<moveit_msgs::msg::DisplayTrajectory>::SharedPtr display_pub_;
   rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr preview_pub_, layout_pub_;
   rclcpp::Publisher<Status>::SharedPtr status_pub_;
+  rclcpp::Publisher<engineer_msg::msg::PickDiagnostics>::SharedPtr diagnostics_pub_;
   rclcpp::Publisher<std_msgs::msg::UInt8>::SharedPtr stage_pub_;
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr gripper_pub_;
   rclcpp::TimerBase::SharedPtr preview_timer_;

@@ -6,6 +6,11 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QTimer>
+#include <QTabWidget>
+#include <QTextBrowser>
+#include <QScrollBar>
+#include <QMap>
+#include <cmath>
 #include <QVBoxLayout>
 #include <pluginlib/class_list_macros.hpp>
 
@@ -44,7 +49,20 @@ MtcPanel::MtcPanel(QWidget *parent) : rviz_common::Panel(parent)
     connect(button, &QPushButton::clicked, this, [this, i] { request(i); });
   }
   layout->addLayout(buttons);
-  layout->addStretch();
+  tabs_ = new QTabWidget(this);
+  auto page = [&](const QString &name) {
+    auto *view = new QTextBrowser(tabs_);
+    view->setObjectName(name);
+    view->setFrameShape(QFrame::NoFrame);
+    view->setMinimumHeight(125);
+    tabs_->addTab(view, name);
+    return view;
+  };
+  vision_ = page("视觉诊断");
+  planning_ = page("规划诊断");
+  layout->addWidget(tabs_, 1);
+  showVision();
+  showDiagnostics();
   timer_ = new QTimer(this);
   connect(timer_, &QTimer::timeout, this, [this]
   {
@@ -78,6 +96,16 @@ void MtcPanel::onInitialize()
   status_subscription_ = node_->create_subscription<Status>(
       "/engineer_mtc/task_status", rclcpp::QoS(1).reliable().transient_local(),
       [this](Status::ConstSharedPtr status) { updateStatus(*status); });
+  diagnostics_subscription_ = node_->create_subscription<Diagnostics>(
+      "/engineer_mtc/pick_diagnostics", rclcpp::QoS(1).reliable().transient_local(),
+      [this](Diagnostics::ConstSharedPtr msg) { diagnostics_ = msg; showDiagnostics(); });
+  icp_subscription_ = node_->create_subscription<Icp>(
+      "/vision/icp/object_poses/diagnostics", rclcpp::QoS(1).reliable().transient_local(),
+      [this](Icp::ConstSharedPtr msg) {
+        icp_ = msg;
+        if (msg->reason != "ok") last_failure_ = msg;
+        showVision();
+      });
   timer_->start(50);
 }
 
@@ -119,9 +147,159 @@ void MtcPanel::request(size_t index)
   }
 }
 
+namespace
+{
+QString number(double value, int digits = 1)
+{
+  return std::isfinite(value) ? QString::number(value, 'f', digits) : QStringLiteral("—");
+}
+
+QString reasonText(const std::string &reason)
+{
+  static const QMap<QString, QString> reasons{
+      {"ok", "通过"}, {"geometry", "布局几何不成立"}, {"axis", "轴线偏差超限"},
+      {"radius_or_position", "半径或位置不符"}, {"ambiguous_layout", "布局存在多解"},
+      {"unstable", "矿位偏移超限，重新累计"}, {"duplicate_or_complete", "重复帧或已完成"},
+      {"too_few_observations", "有效矿数量不足"}, {"registration", "配准未通过"},
+      {"input", "输入不可用"}, {"frame_mismatch", "相机与检测坐标系不一致"},
+      {"projection_tf", "缺少投影变换"}, {"base_tf", "缺少基座变换"},
+      {"worker", "配准异常"}, {"stale", "解算结果已过期"}, {"index", "目标框不存在"},
+      {"invalid_box", "无效框"}, {"points", "点数不足"}, {"convergence", "未收敛"},
+      {"no_inliers", "无内点"}, {"rmse", "误差超限"}, {"inliers", "内点率低"},
+      {"coverage", "轴向覆盖不足"}};
+  const auto key = QString::fromStdString(reason);
+  return reasons.value(key, key.toHtmlEscaped());
+}
+
+void renderDiagnostics(QTextBrowser *view, const QString &html, bool reset)
+{
+  const int offset = reset ? 0 : view->verticalScrollBar()->value();
+  view->setHtml(html);
+  view->verticalScrollBar()->setValue(offset);
+}
+} // namespace
+
+void MtcPanel::showVision()
+{
+  if (status_.task_type != Status::TASK_PICK || !status_.vision_token ||
+      !icp_ || status_.vision_token != icp_->token)
+  {
+    vision_->clear();
+    vision_->setPlaceholderText(status_.task_type == Status::TASK_PICK && status_.vision_token ?
+        "本轮尚未收到 ICP 帧，请检查锁框和点云输入。" : "取矿锁框后显示 ICP 结果。");
+    return;
+  }
+  const auto &d = *icp_;
+  const int accepted = std::count_if(d.rois.begin(), d.rois.end(), [](const auto &r) { return r.accepted; });
+  QString html = QString("<b>检测 %1 · 配准通过 %2/%3 · 并行 %4</b><br>整帧 %5 ms · %6")
+      .arg(d.detections).arg(accepted).arg(d.rois.size()).arg(d.workers)
+      .arg(number(d.frame_ms), reasonText(d.reason));
+  if (!d.detail.empty()) html += "<br>" + QString::fromStdString(d.detail).toHtmlEscaped();
+  if (d.samples_required)
+  {
+    html += QString("<p><b>六矿布局 · 采样 %1/%2</b>").arg(d.samples).arg(d.samples_required);
+    if (d.layout_fitted)
+    {
+      QStringList ids;
+      for (size_t i = 0; i < d.observed.size(); ++i)
+        if (d.observed[i]) ids << QString::number(i);
+      html += QString("<br>实测矿位 %1<br>半径 %2 mm · 残差 %3 mm")
+          .arg(ids.join("、"), number(d.radius * 1000), number(d.fitting_error * 1000));
+    }
+    if (d.layout_fitted || d.reason == "axis")
+      html += QString("<br>最大轴线偏差 %1°").arg(number(d.max_axis_deg));
+    html += "</p>";
+  }
+  if (last_failure_ && last_failure_->token == d.token && last_failure_ != icp_)
+  {
+    html += "<p><b>上次异常</b> · " + reasonText(last_failure_->reason);
+    for (const auto &r : last_failure_->rois)
+      if (!r.accepted) html += QString(" · 框 %1 %2").arg(r.roi_id).arg(reasonText(r.reason));
+    html += "</p>";
+  }
+  if (!d.rois.empty())
+  {
+    html += "<table width='100%' cellspacing='2'><tr><th>框</th><th>点数</th><th>误差 mm</th>"
+            "<th>内点</th><th>覆盖</th><th>ms</th></tr>";
+    for (const auto &r : d.rois)
+    {
+      html += QString("<tr align='center'><td>%1</td><td>%2</td><td>%3</td>"
+                      "<td>%4%</td><td>%5%</td><td>%6</td></tr>")
+          .arg(r.roi_id).arg(r.voxel_points).arg(number(r.rmse * 1000), number(r.inlier_ratio * 100, 0),
+              number(r.axis_coverage * 100, 0), number(r.total_ms));
+      if (!r.accepted)
+        html += QString("<tr><td colspan='6'><b>框 %1 · %2</b></td></tr>").arg(r.roi_id).arg(reasonText(r.reason));
+    }
+    html += "</table>";
+  }
+  html += QString("<p>转换 %1 · 投影 %2 · 布局 %3 ms</p>")
+      .arg(number(d.conversion_ms), number(d.projection_ms), number(d.layout_ms));
+  for (const auto &r : d.rois)
+  {
+    html += QString("<p><b>框 %1 · %2</b> · %3<br>原始 %4 → SOR %5 → 体素 %6")
+        .arg(r.roi_id).arg(reasonText(r.reason), QString::fromStdString(r.initialization).toHtmlEscaped())
+        .arg(r.raw_points).arg(r.sor_points).arg(r.voxel_points);
+    if (r.attempts)
+      html += QString("<br>尝试 %1 · 迭代 %2 · %3<br>截断误差 %4 mm")
+          .arg(r.attempts).arg(r.iterations).arg(r.converged ? "已收敛" : "未收敛")
+          .arg(number(r.capped_rmse * 1000));
+    html += QString("<br>提取 %1 · 滤波 %2 ms<br>PCA %3 · ICP %4 ms</p>")
+        .arg(number(r.extract_ms), number(r.filter_ms), number(r.pca_ms), number(r.icp_ms));
+  }
+  renderDiagnostics(vision_, html, vision_->document()->isEmpty());
+}
+
+void MtcPanel::showDiagnostics()
+{
+  if (!diagnostics_ || status_.task_type != Status::TASK_PICK ||
+      status_.task_id != diagnostics_->task_id || status_.pick_index != diagnostics_->pick_index)
+  {
+    planning_->clear();
+    planning_->setPlaceholderText("当前矿位尚无规划结果。");
+    return;
+  }
+  const auto &d = *diagnostics_;
+  QString html = QString("<b>矿位 %1 · %2 s · 完整 %3</b><br>方向 %4 · 唯一 IK %5/%6"
+                         "<br>接近 %7 · 拔离 %8 · OMPL %9/%10")
+      .arg(d.target_id).arg(number(d.elapsed, 2)).arg(d.candidates).arg(d.directions)
+      .arg(d.ik_unique).arg(d.ik_total).arg(d.approach_ok).arg(d.extract_ok).arg(d.ompl_ok).arg(d.ompl_attempts);
+  if (!d.failures.empty()) html += "<br>筛除 · " + QString::fromStdString(d.failures).toHtmlEscaped();
+  html += QString("<p><b>阶段耗时（秒）</b><br>IK %1 · 直线段 %2 · OMPL %3</p>")
+      .arg(number(d.ik_seconds, 2), number(d.tail_seconds, 2), number(d.ompl_seconds, 2));
+  if (d.selected_id)
+  {
+    html += QString("<p><b>选中 #%1 (%2°)</b> · 代价 %3<br>直线段最大关节步长 %4°"
+                    "<br>预抓取 TCP 路长 / 直距<br>%5 / %6 mm · 绕行 %7</p>")
+        .arg(d.selected_id).arg(number(d.angle_deg, 0)).arg(number(d.cost, 3), number(d.max_step_deg, 2),
+            number(d.tcp_length * 1000), number(d.tcp_distance * 1000),
+            d.tcp_distance > 1e-8 ? number(d.detour_ratio, 2) : QStringLiteral("—"));
+    if (!d.joint_travel_rad.empty()) html += "<b>预抓取累计关节行程</b>";
+    for (size_t i = 0; i < d.joint_travel_rad.size(); ++i)
+    {
+      const auto name = i < d.joint_names.size() ? QString::fromStdString(d.joint_names[i]).toHtmlEscaped()
+                                                 : QString("J%1").arg(i + 1);
+      html += QString("<br>%1 · %2°").arg(name, number(d.joint_travel_rad[i] * 180.0 / M_PI));
+    }
+  }
+  if (!d.examples.empty()) html += "<p><b>诊断样例</b> · 基础接触未必导致拒绝</p>";
+  for (const auto &item : d.examples)
+    html += "<p>" + QString::fromStdString(item).toHtmlEscaped().replace("\n", "<br>") + "</p>";
+  const bool first = planning_->document()->isEmpty();
+  if (first) tabs_->setCurrentIndex(1);
+  renderDiagnostics(planning_, html, first);
+}
+
 void MtcPanel::updateStatus(const Status &status)
 {
+  const bool changed = !status_received_ || status_.task_id != status.task_id ||
+                       status_.vision_token != status.vision_token;
+  const bool next_pick = changed || status_.pick_index != status.pick_index;
   status_ = status;
+  if (changed) {
+    tabs_->setCurrentIndex(status.vision_token && status.task_type == Status::TASK_PICK ? 0 : 1);
+    showVision();
+  }
+  if (next_pick) showDiagnostics();
   status_received_ = true;
   const auto phase = status.phase < phase_names.size() ? phase_names[status.phase] : "未知状态";
   const char *task = status.task_type == Status::TASK_PICK ? "取矿" :

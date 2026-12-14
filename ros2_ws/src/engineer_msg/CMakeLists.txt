@@ -7,6 +7,11 @@ find_package(geometry_msgs REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/TaskStatus.msg"
+  "msg/PickCandidate.msg"
+  "msg/PickDirection.msg"
+  "msg/PickDiagnostics.msg"
+  "msg/IcpRoiDiagnostics.msg"
+  "msg/IcpDiagnostics.msg"
   "msg/VisionFrame.msg"
   "msg/MineralLayout.msg"
   "msg/StorageRequest.msg"

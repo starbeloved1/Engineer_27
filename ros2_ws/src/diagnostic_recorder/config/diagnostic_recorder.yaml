@@ -1,0 +1,7 @@
+diagnostic_recorder:
+  ros__parameters:
+    enabled: true
+    record_joint_states: true
+    joint_sample_hz: 10.0
+    record_warnings: true
+    max_storage_mb: 500

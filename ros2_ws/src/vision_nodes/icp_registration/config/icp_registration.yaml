@@ -18,13 +18,14 @@ icp_registration:
     ply_to_energy_xyz: [0.000734246038, -0.001457943306, 0.004333127084]
     ply_to_energy_rpy: [3.139041892859, -0.000000116949, -0.000003732359]
 
+    icp_workers: 3 # 同帧并行的最大 ROI 数
     max_icp_iter: 120 # PCL 最大迭代次数
     voxel_size: 0.006 # 6mm 体素下采样
     max_corr_dist: 0.02 # 最大对应距离 2 cm
     min_points: 80 # ROI 提取和过滤后的观测点下限  
     sor_mean_k: 20 
     sor_std_mul: 2.0 # SOR 筛选阈值
-    max_range: 0.8 # 相机到点的欧氏距离< x m
+    max_range: 1.0 # 相机到点的欧氏距离< x m
     bbox_shrink_ratio: 0.0
     use_prev_init: true # 锁框后复用同一框上次成功的配准结果
     # 观测点到 CAD 的验收初值，待实拍标定。距离单位 m。
@@ -32,10 +33,9 @@ icp_registration:
     max_registration_rmse: 0.007
     min_inlier_ratio: 0.55
     min_axis_coverage: 0.5 # 模型 Z 轴有点分段中，被内点覆盖的比例
-    min_direction_gap: 0.0002 # 相反方向截断 RMSE 差小于此值时，单矿拒绝该帧
     publish_tf: true
-    log_debug: true
-    log_every_n: 10
+    log_debug: true # 开启日志
+    log_every_n: 1
     centroid_init: true
     flip_initial_direction: true # 回退初值是否绕模型 X 轴翻转 180°
     base_frame: base_link # 取矿业务输出，须与 MTC robot.base_frame 一致
@@ -48,5 +48,5 @@ icp_registration:
     layout_stability: 0.01 # 窗口内对应矿位最大偏移，m
     target_frame: camera_link # ICP 求解和调试话题
 
-    max_data_age: 1.5 
+    max_data_age: 2.0
     input_reliability: reliable 

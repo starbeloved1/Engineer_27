@@ -1,0 +1,32 @@
+std_msgs/Header header
+uint64 task_id
+uint8 pick_index
+uint8 target_id
+uint32 directions
+uint32 ik_total
+uint32 ik_unique
+uint32 approach_ok
+uint32 extract_ok
+uint32 ompl_attempts
+uint32 ompl_ok
+uint32 candidates
+uint32 selected_id
+float64 angle_deg
+float64 cost
+float64 elapsed
+float64 ik_seconds
+float64 tail_seconds
+float64 ompl_seconds
+float64[] joint_travel_rad
+float64 max_step_deg
+float64 tcp_distance
+float64 tcp_length
+float64 detour_ratio
+string failures
+string[] joint_names
+# One example per rejection category, plus a baseline contact if observed.
+string[] examples
+uint64 vision_token
+PickDirection[] by_direction
+# Cumulative snapshot. selected_id references the winning row.
+PickCandidate[] paths

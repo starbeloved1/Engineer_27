@@ -16,6 +16,7 @@ struct TaskSession
 {
   std::atomic<uint64_t> required_epoch{0};
   std::atomic<uint64_t> token{0};
+  std::atomic<uint64_t> capture_token{0};
   std::atomic<bool> busy{false};
   std::atomic<bool> cancel_requested{false};
   std::atomic<uint8_t> required_mode{2};

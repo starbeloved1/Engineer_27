@@ -32,7 +32,7 @@ MtcNode::MtcNode(const rclcpp::NodeOptions &options) : Node("engineer_mtc", opti
   runtime_.max_joint_age_ = parameters::positive(*this, "execution.max_joint_age", 1.0);
   runtime_.hardware_timeout_ = parameters::positive(*this, "execution.hardware_status_timeout", .1);
   runtime_.automatic_ = read(*this, "execution.automatic", false);
-  runtime_.target_wait_timeout_ = parameters::positive(*this, "execution.target_wait_timeout", 3.);
+  runtime_.target_wait_timeout_ = parameters::positive(*this, "execution.target_wait_timeout", 5.);
   runtime_.execution_mode_ = text("execution.mode", "auto");
   if (runtime_.automatic_) runtime_.execution_mode_ = "auto";
   runtime_.status_.automatic = runtime_.automatic_;
@@ -59,12 +59,14 @@ MtcNode::MtcNode(const rclcpp::NodeOptions &options) : Node("engineer_mtc", opti
   target_ = std::make_unique<TargetProcessor>(*this, runtime_, *feedback_, *executor_,
                                               target_settings, exchange_target_settings);
   target_->subscribeLayout();
+  target_->subscribePickDetections();
   planner_ = std::make_unique<TaskPlanner>(*this, runtime_, *feedback_, *target_);
   task_manager_ = std::make_unique<TaskManager>(*this, runtime_, *feedback_, *target_, *planner_, *executor_);
   runtime_.tf_buffer_ = std::make_unique<tf2_ros::Buffer>(get_clock());
   runtime_.tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*runtime_.tf_buffer_);
   const auto qos = rclcpp::QoS(1).reliable().transient_local();
   runtime_.status_pub_ = create_publisher<Status>("~/task_status", qos);
+  runtime_.diagnostics_pub_ = create_publisher<engineer_msg::msg::PickDiagnostics>("~/pick_diagnostics", qos);
   runtime_.stage_pub_ = create_publisher<std_msgs::msg::UInt8>("~/task_stage", qos);
   runtime_.gripper_pub_ = create_publisher<std_msgs::msg::Bool>("/gripper_close", qos);
   runtime_.object_pub_ =

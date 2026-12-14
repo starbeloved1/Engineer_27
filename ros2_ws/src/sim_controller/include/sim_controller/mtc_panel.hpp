@@ -1,4 +1,6 @@
 #pragma once
+#include <engineer_msg/msg/icp_diagnostics.hpp>
+#include <engineer_msg/msg/pick_diagnostics.hpp>
 
 #include <array>
 #include <chrono>
@@ -9,6 +11,8 @@
 #include <std_srvs/srv/trigger.hpp>
 
 class QLabel;
+class QTabWidget;
+class QTextBrowser;
 class QPushButton;
 class QTimer;
 
@@ -61,6 +65,18 @@ private:
   QLabel *status_label_;
   QLabel *detail_label_;
   QLabel *response_label_;
+  QTabWidget *tabs_;
+  QTextBrowser *planning_;
+  QTextBrowser *vision_;
+  using Icp = engineer_msg::msg::IcpDiagnostics;
+  rclcpp::Subscription<Icp>::SharedPtr icp_subscription_;
+  Icp::ConstSharedPtr icp_;
+  Icp::ConstSharedPtr last_failure_;
+  void showVision();
+  using Diagnostics = engineer_msg::msg::PickDiagnostics;
+  rclcpp::Subscription<Diagnostics>::SharedPtr diagnostics_subscription_;
+  Diagnostics::ConstSharedPtr diagnostics_;
+  void showDiagnostics();
   QTimer *timer_;
   rclcpp::Node::SharedPtr node_;
   std::unique_ptr<rclcpp::executors::SingleThreadedExecutor> executor_;

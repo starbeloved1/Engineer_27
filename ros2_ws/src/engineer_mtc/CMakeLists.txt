@@ -5,6 +5,7 @@ add_compile_options(-Wall -Wextra -Wpedantic)
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(geometry_msgs REQUIRED)
+find_package(vision_msgs REQUIRED)
 find_package(visualization_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
@@ -32,6 +33,7 @@ add_library(engineer_mtc_core STATIC
   src/multi_pick/workflow.cpp
   src/shared/vision_target_buffer.cpp
   src/pick/planner.cpp
+  src/pick/grasp_candidates.cpp
   src/pick/execution.cpp
   src/pick/task.cpp
   src/place/planner.cpp
@@ -49,7 +51,7 @@ add_library(engineer_mtc_core STATIC
   src/node/mtc_feedback.cpp
 )
 target_include_directories(engineer_mtc_core PUBLIC include)
-ament_target_dependencies(engineer_mtc_core PUBLIC rclcpp geometry_msgs visualization_msgs sensor_msgs std_srvs moveit_msgs
+ament_target_dependencies(engineer_mtc_core PUBLIC rclcpp geometry_msgs vision_msgs visualization_msgs sensor_msgs std_srvs moveit_msgs
   moveit_core moveit_task_constructor_msgs moveit_task_constructor_core tf2_ros tf2_eigen std_msgs rclcpp_action
   moveit_ros_planning_interface urdf ament_index_cpp engineer_msg)
 target_link_libraries(engineer_mtc_core PUBLIC grasp_geometry)
@@ -57,4 +59,9 @@ add_executable(engineer_mtc_node src/main.cpp)
 target_link_libraries(engineer_mtc_node engineer_mtc_core)
 install(TARGETS engineer_mtc_node DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_pick_search test/pick_search.cpp)
+  target_link_libraries(test_pick_search engineer_mtc_core)
+endif()
 ament_package()

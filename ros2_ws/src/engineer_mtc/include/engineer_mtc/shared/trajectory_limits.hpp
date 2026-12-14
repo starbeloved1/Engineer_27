@@ -23,7 +23,9 @@ inline void checkTrajectoryLimits(const moveit_task_constructor_msgs::msg::Solut
         const bool gripper = trajectory.joint_names[i] == "gripper_state_joint";
         if (!std::isfinite(q) ||
             (gripper ? (q < -1e-10 || q > .01 + 1e-10) : std::abs(q) > pi + 1e-10))
-          throw std::runtime_error("轨迹超出串口位置范围: " + trajectory.joint_names[i]);
+          throw std::runtime_error("轨迹超出串口位置范围: " + trajectory.joint_names[i] +
+                                   " value=" + std::to_string(q) + (gripper ? " m" : " rad") +
+                                   " stage_id=" + std::to_string(segment.info.stage_id));
       }
     }
   }

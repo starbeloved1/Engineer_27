@@ -38,3 +38,4 @@ bool multi_target
 uint8 pick_index
 uint8 pick_total
 uint8 target_id
+uint64 vision_token # 本任务锁框代次，解锁后保留至下一任务
