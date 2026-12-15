@@ -1,0 +1,100 @@
+{
+  "directory": "task_001",
+  "start_ns": 1797340880535263778,
+  "result": "succeeded",
+  "task_id": 1,
+  "vision_token": 1797340880534131176,
+  "type": "pick",
+  "automatic": true,
+  "execution_mode": "auto",
+  "phase": 5,
+  "stage": 3,
+  "target_id": 0,
+  "pick_index": 0,
+  "message": "矿已拔离并保持附着",
+  "sampling_start_ns": 1797340880535263778,
+  "last_active": "execution",
+  "vision": {
+    "frames": 5,
+    "valid_frames": 5,
+    "mean_frame_ms": 117.27436420000001,
+    "max_frame_ms": 166.039823,
+    "reasons": {
+      "ok": 5
+    },
+    "rois": {
+      "0": {
+        "frames": 5,
+        "accepted": 5,
+        "mean_ms": 105.2440882,
+        "rejected": {}
+      }
+    }
+  },
+  "sampling_s": 0.877883452,
+  "planning": {
+    "0_1": {
+      "task_id": 1,
+      "pick_index": 0,
+      "target_id": 0,
+      "directions": 1,
+      "ik_total": 20,
+      "ik_unique": 7,
+      "approach_ok": 7,
+      "extract_ok": 2,
+      "ompl_attempts": 4,
+      "ompl_ok": 4,
+      "candidates": 4,
+      "selected_id": 3,
+      "angle_deg": 0.0,
+      "cost": 11.027831979792632,
+      "elapsed": 0.460319487,
+      "ik_seconds": 0.032368335000000026,
+      "tail_seconds": 0.20279510799999997,
+      "ompl_seconds": 0.21627906700000002,
+      "joint_travel_rad": [
+        0.7170138565238194,
+        0.7949016859447361,
+        0.8293587174598298,
+        1.4665805379965775,
+        0.7297543056495769,
+        0.3490411686095649
+      ],
+      "max_step_deg": 7.436743883819371,
+      "tcp_distance": 0.2759590477361992,
+      "tcp_length": 0.318974453680441,
+      "detour_ratio": 1.155876048627918,
+      "failures": "跳变×5 ",
+      "joint_names": [
+        "link_1_joint",
+        "link_2_joint",
+        "link_3_joint",
+        "link_4_joint",
+        "link_5_joint",
+        "link_6_joint"
+      ],
+      "vision_token": 1797340880534131176,
+      "planning_source": 0,
+      "plan_attempt": 1,
+      "final_report": true,
+      "candidate_details": true,
+      "resource_init_seconds": 1.979093595,
+      "scene_update_seconds": 0.000514091,
+      "snapshot_seconds": 0.003170345,
+      "task_create_seconds": 0.006233840000000001,
+      "task_init_seconds": 0.000700751,
+      "diagnostic_seconds": 0.004839536000000002,
+      "time_budget": 7.0,
+      "budget_overrun_seconds": 0.0,
+      "search_rounds": 21,
+      "effective_rounds": 3,
+      "stagnation_count": 2,
+      "first_solution_seconds": 0.089563007,
+      "best_solution_seconds": 0.394474406,
+      "stop_reason": "exhausted"
+    }
+  },
+  "planning_compute_seconds": 0.460319487,
+  "planning_blocking_seconds": 0.460319487,
+  "end_ns": 1797341239716360543
+}

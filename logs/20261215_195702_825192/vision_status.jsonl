@@ -1,0 +1,6 @@
+{"received_ns":1797335823866112856,"data":{"mode":2,"state":1,"message":"视觉启动中"}}
+{"received_ns":1797335838806285560,"data":{"mode":2,"state":2,"message":"YOLO 输入就绪"}}
+{"received_ns":1797336580497499858,"data":{"mode":2,"state":1,"message":"等待有效输入"}}
+{"received_ns":1797336584787196178,"data":{"mode":2,"state":2,"message":"YOLO 输入就绪"}}
+{"received_ns":1797336584993456274,"data":{"mode":2,"state":1,"message":"等待有效输入"}}
+{"received_ns":1797336595827809394,"data":{"mode":2,"state":2,"message":"YOLO 输入就绪"}}

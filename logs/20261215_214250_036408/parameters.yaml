@@ -1,0 +1,63 @@
+/diagnostic_recorder:
+  enabled: true
+  joint_sample_hz: 10.0
+  max_storage_mb: 500
+  record_joint_states: true
+  record_warnings: true
+/model_cloud_publisher:
+  frame_id: energy_model
+  model_path: assets/energy/energy.ply
+  publish_rate: 10.0
+  sample_points: 5000
+  scale: 0.001
+  topic: /vision/model_cloud
+  use_sim_time: false
+  voxel_size: 0.005
+/serial_driver:
+  baud_rate: 115200
+  feedback_rate: 50.0
+  joint_max_degrees:
+  - 180.0
+  - 180.0
+  - 180.0
+  - 180.0
+  - 180.0
+  - 180.0
+  joint_min_degrees:
+  - -180.0
+  - -180.0
+  - -180.0
+  - -180.0
+  - -180.0
+  - -180.0
+  mock_initial_positions:
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  mock_mode: 2
+  mock_storage_fail_round: 0
+  mock_storage_seconds: 0.8
+  receive_timeout_ms: 300.0
+  serial_port: /dev/ttyACM0
+  startup_timeout_ms: 3000.0
+  storage_first:
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  storage_second:
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  tx_rate: 50.0
+  use_mock_hardware: false
+

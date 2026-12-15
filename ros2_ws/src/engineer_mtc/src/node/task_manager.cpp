@@ -152,6 +152,26 @@ void TaskManager::run(PlanRequest request, Response &response)
 {
   try
   {
+    if (runtime_.automatic_ && request == PlanRequest::Vision)
+    {
+      // 用户约定：每次取矿 start 均按空手开始，不继承旧任务的活动矿。
+      std::lock_guard<std::mutex> command(command_mutex_);
+      if (runtime_.session.cancel_requested)
+        throw std::runtime_error("任务已取消");
+      {
+        std::lock_guard<std::mutex> scene_lock(runtime_.scene_mutex_);
+        runtime_.energy_->clearActive();
+      }
+      runtime_.contact_state_needs_review_ = false;
+      runtime_.owned_ = false;
+      runtime_.preview_visible_ = false;
+      {
+        std::lock_guard<std::mutex> state_lock(runtime_.state_mutex_);
+        runtime_.status_.object_attached = false;
+      }
+      feedback_.publishStatus();
+      RCLCPP_INFO(node_.get_logger(), "取矿 start：已清除旧活动矿场景，按无附着开始");
+    }
     if (request == PlanRequest::Vision && multi_.enabled())
     {
       const auto layout = target_.prepare(2, true);
@@ -364,12 +384,36 @@ bool TaskManager::executePlan(bool last)
     {
       const auto index = plan.next_stage;
       executor_.executeStage(plan, progress);
-      std::lock_guard<std::mutex> command(command_mutex_);
+      std::unique_lock<std::mutex> command(command_mutex_);
       if (runtime_.session.cancel_requested)
         throw std::runtime_error("执行已取消");
       if (index + 1 == plan.stages.size())
       {
-        const auto detail = plan.policy->finish(ExecutionOutcome::Succeeded, index, false, "");
+        auto detail = plan.policy->finish(ExecutionOutcome::Succeeded, index, false, "");
+        if (last && multi_.active() && multi_.last())
+        {
+          feedback_.setStatus(Status::EXECUTING, index + 1,
+                              "第三矿已拔离，等待5秒后清除场景附着（不松爪）");
+          const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+          // 整轮在清理前仍占用调度器，等待期间允许取消，不遗留跨任务延时操作。
+          command.unlock();
+          while (std::chrono::steady_clock::now() < deadline && rclcpp::ok() &&
+                 !runtime_.session.cancel_requested)
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+          command.lock();
+          if (runtime_.session.cancel_requested || !rclcpp::ok())
+            throw std::runtime_error("第三矿场景清理等待已取消");
+          {
+            std::lock_guard<std::mutex> scene_lock(runtime_.scene_mutex_);
+            runtime_.energy_->releaseStored(runtime_.robot_.tip);
+          }
+          {
+            std::lock_guard<std::mutex> state_lock(runtime_.state_mutex_);
+            runtime_.status_.object_attached = false;
+          }
+          runtime_.owned_ = runtime_.contact_state_needs_review_ || runtime_.execution_unconfirmed_;
+          detail = "第三矿已拔离，5秒后已清除场景附着（未发送松爪指令）";
+        }
         plan.next_stage = plan.stages.size();
         plan_valid_ = false;
         if (last) finish(Status::SUCCEEDED, index + 1, detail);

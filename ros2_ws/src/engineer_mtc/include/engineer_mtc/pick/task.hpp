@@ -4,6 +4,7 @@
 #include "engineer_mtc/shared/motion_settings.hpp"
 #include <moveit/collision_detection/collision_matrix.h>
 #include <vector>
+#include <functional>
 
 namespace engineer_mtc::pick
 {
@@ -30,7 +31,14 @@ struct TailReport
   bool approached = false;
   double max_step_deg = 0;
   std::string failure;
+  planning_scene::PlanningSceneConstPtr failure_scene;
+  moveit::core::RobotStatePtr failure_state;
+  Eigen::Isometry3d failure_tip_target = Eigen::Isometry3d::Identity();
+  Eigen::Vector3d failure_offset = Eigen::Vector3d::Zero();
+  std::string failure_link, failure_phase;
 };
+// 只在整次规划无解后复核一个失败点，结果仅作诊断，不提供执行候选。
+std::string diagnoseIkFailure(const TailReport &, const Settings &, const std::function<bool()> &);
 BuiltTask createPregraspTask(const rclcpp::Node::SharedPtr &node, const Settings &settings,
                              const planning_scene::PlanningSceneConstPtr &initial,
                              const moveit::core::RobotState &goal);

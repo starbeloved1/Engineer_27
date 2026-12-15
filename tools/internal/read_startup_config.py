@@ -191,11 +191,8 @@ def load_arguments(config_path, overrides):
             raise ValueError(f"{key} 必须为 true 或 false")
         if key == "mode" and value not in {"mtc", "vision", "vision_pcl", "pose"}:
             raise ValueError("mode 必须为 mtc、vision 或 pose，vision_pcl 为兼容别名")
-    # 比赛模式使用包内默认配置，启动开关由 run.sh 统一设置
-    if arguments.get("debug", "true") == "false":
-        arguments = {key: value for key, value in arguments.items() if key in {"debug", "use_rviz"}}
-    else:
-        apply_parameter_overrides(arguments, parameters)
+    # 两种启动模式都按 YAML 基础配置、显式配置文件、JSON 参数的顺序合并。
+    apply_parameter_overrides(arguments, parameters)
     return [f"{key}:={value}" for key, value in arguments.items()]
 
 

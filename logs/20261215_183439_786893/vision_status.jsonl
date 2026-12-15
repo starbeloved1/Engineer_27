@@ -1,0 +1,7 @@
+{"received_ns":1797330880908339264,"data":{"mode":0,"state":0,"message":"等待启动常开取矿视觉"}}
+{"received_ns":1797330881041188896,"data":{"mode":2,"state":1,"message":"视觉启动中"}}
+{"received_ns":1797330894225819360,"data":{"mode":2,"state":2,"message":"YOLO 输入就绪"}}
+{"received_ns":1797331186441931968,"data":{"mode":2,"state":1,"message":"等待有效输入"}}
+{"received_ns":1797331191044556000,"data":{"mode":2,"state":2,"message":"YOLO 输入就绪"}}
+{"received_ns":1797331191588601472,"data":{"mode":2,"state":1,"message":"等待有效输入"}}
+{"received_ns":1797331202033023744,"data":{"mode":2,"state":2,"message":"YOLO 输入就绪"}}

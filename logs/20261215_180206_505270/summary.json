@@ -1,0 +1,62 @@
+{
+  "tasks": 1,
+  "results": {
+    "succeeded": 1
+  },
+  "failed_by_stage": {},
+  "mean_sampling_s": 1.897631955,
+  "mean_planning_s": 1.5143600053333335,
+  "mean_candidates": 16.666666666666668,
+  "mean_detour_ratio": 1.0793651404270386,
+  "index": [
+    {
+      "directory": "task_001",
+      "task_id": 1,
+      "type": "multi_pick",
+      "result": "succeeded",
+      "failure_reason": null
+    }
+  ],
+  "dropped_events": 0,
+  "vision": {
+    "detection_samples": 67,
+    "with_boxes": 67,
+    "max_boxes": 4,
+    "icp": {
+      "frames": 5,
+      "valid_frames": 5,
+      "mean_frame_ms": 317.8759102,
+      "max_frame_ms": 342.926146,
+      "reasons": {
+        "ok": 5
+      },
+      "rois": {
+        "0": {
+          "frames": 5,
+          "accepted": 5,
+          "mean_ms": 125.56301939999999,
+          "rejected": {}
+        },
+        "1": {
+          "frames": 5,
+          "accepted": 5,
+          "mean_ms": 105.6791362,
+          "rejected": {}
+        },
+        "2": {
+          "frames": 5,
+          "accepted": 5,
+          "mean_ms": 211.8825608,
+          "rejected": {}
+        },
+        "3": {
+          "frames": 5,
+          "accepted": 5,
+          "mean_ms": 206.916774,
+          "rejected": {}
+        }
+      }
+    }
+  },
+  "captures": []
+}

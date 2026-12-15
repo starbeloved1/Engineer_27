@@ -1,0 +1,82 @@
+{
+  "tasks": 3,
+  "results": {
+    "failed": 3
+  },
+  "failed_by_stage": {
+    "execution": 1,
+    "planning": 2
+  },
+  "mean_sampling_s": 2.296644855,
+  "mean_planning_s": 1.6209899826666667,
+  "mean_candidates": 16.0,
+  "mean_detour_ratio": 1.0740712594119408,
+  "index": [
+    {
+      "directory": "task_001",
+      "task_id": 1,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "阶段执行失败，MoveIt code=-4"
+    },
+    {
+      "directory": "task_002",
+      "task_id": 2,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "活动矿仍然附着"
+    },
+    {
+      "directory": "task_003",
+      "task_id": 3,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "活动矿仍然附着"
+    }
+  ],
+  "dropped_events": 0,
+  "vision": {
+    "detection_samples": 544,
+    "with_boxes": 419,
+    "max_boxes": 5,
+    "icp": {
+      "frames": 23,
+      "valid_frames": 20,
+      "mean_frame_ms": 270.12594013043486,
+      "max_frame_ms": 419.24312,
+      "reasons": {
+        "ok": 20,
+        "unstable": 3
+      },
+      "rois": {
+        "0": {
+          "frames": 23,
+          "accepted": 23,
+          "mean_ms": 175.11309413043477,
+          "rejected": {}
+        },
+        "1": {
+          "frames": 23,
+          "accepted": 23,
+          "mean_ms": 119.02696052173913,
+          "rejected": {}
+        },
+        "2": {
+          "frames": 23,
+          "accepted": 23,
+          "mean_ms": 150.26755165217392,
+          "rejected": {}
+        },
+        "3": {
+          "frames": 18,
+          "accepted": 17,
+          "mean_ms": 163.4158453333333,
+          "rejected": {
+            "rmse": 1
+          }
+        }
+      }
+    }
+  },
+  "captures": []
+}

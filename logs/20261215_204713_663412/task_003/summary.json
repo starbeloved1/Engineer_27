@@ -1,0 +1,22 @@
+{
+  "directory": "task_003",
+  "start_ns": 1797338875370653056,
+  "result": "failed",
+  "task_id": 3,
+  "vision_token": 1797338875368459899,
+  "type": "multi_pick",
+  "automatic": true,
+  "execution_mode": "auto",
+  "phase": 6,
+  "stage": 0,
+  "target_id": 0,
+  "pick_index": 0,
+  "message": "六矿布局采集超时",
+  "sampling_start_ns": 1797338875370653056,
+  "last_active": "vision",
+  "sampling_s": 5.008781494,
+  "end_ns": 1797338880379434550,
+  "failure_reason": "六矿布局采集超时",
+  "failed_target": null,
+  "failure_stage": "vision"
+}

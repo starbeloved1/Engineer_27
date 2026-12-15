@@ -1,0 +1,5 @@
+{"received_ns":1797328182827933042,"data":{"mode":2,"state":1,"message":"视觉启动中"}}
+{"received_ns":1797328183367667748,"data":{"mode":2,"state":0,"message":"正在关闭旧视觉"}}
+{"received_ns":1797328183572121558,"data":{"mode":0,"state":0,"message":"旧视觉已退出"}}
+{"received_ns":1797328183580950688,"data":{"mode":2,"state":1,"message":"视觉启动中"}}
+{"received_ns":1797328184717863573,"data":{"mode":2,"state":0,"message":"正在关闭旧视觉"}}

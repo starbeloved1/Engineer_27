@@ -1,5 +1,6 @@
 #include "engineer_mtc/shared/energy_scene.hpp"
 #include "engineer_mtc/shared/motion_stages.hpp"
+#include <algorithm>
 #include <moveit_msgs/msg/planning_scene_components.hpp>
 #include <shape_msgs/msg/solid_primitive.hpp>
 #include <urdf/model.h>
@@ -115,6 +116,66 @@ bool EnergyScene::removePreview()
   object.id = model_.id;
   object.operation = moveit_msgs::msg::CollisionObject::REMOVE;
   return scene_.applyCollisionObject(object);
+}
+
+void EnergyScene::clearActive()
+{
+  std::lock_guard<std::mutex> lock(mutex_);
+  const auto read_scene = [&]() {
+    constexpr auto timeout = std::chrono::seconds(2);
+    if (!scene_client_->wait_for_service(timeout))
+      throw std::runtime_error("清理活动矿时规划场景服务不可用");
+    auto request = std::make_shared<moveit_msgs::srv::GetPlanningScene::Request>();
+    request->components.components =
+        moveit_msgs::msg::PlanningSceneComponents::ROBOT_STATE_ATTACHED_OBJECTS |
+        moveit_msgs::msg::PlanningSceneComponents::WORLD_OBJECT_NAMES;
+    auto future = scene_client_->async_send_request(request);
+    if (rclcpp::spin_until_future_complete(service_node_, future, timeout) !=
+        rclcpp::FutureReturnCode::SUCCESS)
+    {
+      scene_client_->remove_pending_request(future);
+      throw std::runtime_error("清理活动矿时读取规划场景超时");
+    }
+    return future.get()->scene;
+  };
+  auto current = read_scene();
+  moveit_msgs::msg::PlanningScene diff;
+  diff.is_diff = true;
+  diff.robot_state.is_diff = true;
+  for (const auto &attached : current.robot_state.attached_collision_objects)
+  {
+    if (attached.object.id != model_.id)
+      continue;
+    moveit_msgs::msg::AttachedCollisionObject removal;
+    removal.link_name = attached.link_name;
+    removal.object.id = model_.id;
+    removal.object.operation = moveit_msgs::msg::CollisionObject::REMOVE;
+    diff.robot_state.attached_collision_objects.push_back(std::move(removal));
+  }
+  if (!diff.robot_state.attached_collision_objects.empty())
+  {
+    if (!scene_.applyPlanningScene(diff))
+      throw std::runtime_error("新一轮取矿未能解除活动矿附着");
+    // Detaching can return the object to the world; query again before removing it.
+    current = read_scene();
+  }
+  const auto is_active = [&](const auto &object) { return object.id == model_.id; };
+  if (std::any_of(current.world.collision_objects.begin(),
+                  current.world.collision_objects.end(), is_active))
+  {
+    moveit_msgs::msg::CollisionObject object;
+    object.id = model_.id;
+    object.operation = moveit_msgs::msg::CollisionObject::REMOVE;
+    if (!scene_.applyCollisionObject(object))
+      throw std::runtime_error("新一轮取矿未能删除活动矿世界模型");
+    current = read_scene();
+  }
+  if (std::any_of(current.robot_state.attached_collision_objects.begin(),
+                  current.robot_state.attached_collision_objects.end(),
+                  [&](const auto &attached) { return is_active(attached.object); }) ||
+      std::any_of(current.world.collision_objects.begin(),
+                  current.world.collision_objects.end(), is_active))
+    throw std::runtime_error("新一轮取矿未能清除活动矿场景");
 }
 
 // 查询矿和机械臂的附着情况

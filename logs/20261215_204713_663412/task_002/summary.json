@@ -1,0 +1,67 @@
+{
+  "directory": "task_002",
+  "start_ns": 1797338868196367288,
+  "result": "failed",
+  "task_id": 2,
+  "vision_token": 1797338868192325512,
+  "type": "multi_pick",
+  "automatic": true,
+  "execution_mode": "auto",
+  "phase": 6,
+  "stage": 0,
+  "target_id": 0,
+  "pick_index": 0,
+  "message": "六矿布局采集超时",
+  "sampling_start_ns": 1797338868196367288,
+  "last_active": "vision",
+  "vision": {
+    "frames": 16,
+    "valid_frames": 1,
+    "mean_frame_ms": 289.59099725000004,
+    "max_frame_ms": 405.248142,
+    "reasons": {
+      "base_tf": 15,
+      "ok": 1
+    },
+    "rois": {
+      "0": {
+        "frames": 16,
+        "accepted": 16,
+        "mean_ms": 143.7063359375,
+        "rejected": {}
+      },
+      "1": {
+        "frames": 16,
+        "accepted": 16,
+        "mean_ms": 153.56663712499997,
+        "rejected": {}
+      },
+      "2": {
+        "frames": 16,
+        "accepted": 16,
+        "mean_ms": 100.52788081249999,
+        "rejected": {}
+      }
+    }
+  },
+  "vision_layout": {
+    "samples": 1,
+    "valid": false,
+    "observed": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      false
+    ],
+    "observation_count": 3,
+    "radius_mm": 144.10224988705065,
+    "fitting_error_mm": 0.17993475655043203
+  },
+  "sampling_s": 5.01727618,
+  "end_ns": 1797338873213643468,
+  "failure_reason": "六矿布局采集超时",
+  "failed_target": null,
+  "failure_stage": "vision"
+}

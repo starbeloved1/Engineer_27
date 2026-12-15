@@ -1,0 +1,62 @@
+/diagnostic_recorder:
+  enabled: true
+  joint_sample_hz: 10.0
+  max_storage_mb: 500
+  record_joint_states: true
+  record_warnings: true
+/hardware_supervisor:
+  controller_poll_interval: 0.5
+  controller_request_timeout: 3.0
+  controllers:
+  - arm_controller
+  - gripper_controller
+  status_timeout: 0.3
+  use_sim_time: false
+/serial_driver:
+  baud_rate: 115200
+  feedback_rate: 50.0
+  joint_max_degrees:
+  - 180.0
+  - 180.0
+  - 180.0
+  - 180.0
+  - 180.0
+  - 180.0
+  joint_min_degrees:
+  - -180.0
+  - -180.0
+  - -180.0
+  - -180.0
+  - -180.0
+  - -180.0
+  mock_initial_positions:
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  mock_mode: 2
+  mock_storage_fail_round: 0
+  mock_storage_seconds: 0.8
+  receive_timeout_ms: 300.0
+  serial_port: /dev/ttyACM0
+  startup_timeout_ms: 3000.0
+  storage_first:
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  storage_second:
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  tx_rate: 50.0
+  use_mock_hardware: false
+

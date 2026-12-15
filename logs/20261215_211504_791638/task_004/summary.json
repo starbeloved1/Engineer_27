@@ -1,0 +1,39 @@
+{
+  "directory": "task_004",
+  "start_ns": 1797340786936119815,
+  "result": "failed",
+  "task_id": 4,
+  "vision_token": 1797340786935002957,
+  "type": "pick",
+  "automatic": true,
+  "execution_mode": "auto",
+  "phase": 6,
+  "stage": 0,
+  "target_id": 0,
+  "pick_index": 0,
+  "message": "锁框已受理，等待有效业务帧超时",
+  "sampling_start_ns": 1797340786936119815,
+  "last_active": "vision",
+  "vision": {
+    "frames": 21,
+    "valid_frames": 0,
+    "mean_frame_ms": 222.7309781428571,
+    "max_frame_ms": 372.284894,
+    "reasons": {
+      "base_tf": 21
+    },
+    "rois": {
+      "0": {
+        "frames": 21,
+        "accepted": 21,
+        "mean_ms": 111.08649123809523,
+        "rejected": {}
+      }
+    }
+  },
+  "sampling_s": 5.006269923,
+  "end_ns": 1797340811985987686,
+  "failure_reason": "锁框已受理，等待有效业务帧超时",
+  "failed_target": null,
+  "failure_stage": "vision"
+}

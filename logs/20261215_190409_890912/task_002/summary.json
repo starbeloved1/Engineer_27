@@ -1,0 +1,125 @@
+{
+  "directory": "task_002",
+  "start_ns": 1797332787531445075,
+  "result": "failed",
+  "task_id": 2,
+  "vision_token": 1797332787530142454,
+  "type": "multi_pick",
+  "automatic": true,
+  "execution_mode": "auto",
+  "phase": 6,
+  "stage": 0,
+  "target_id": 1,
+  "pick_index": 1,
+  "message": "活动矿仍然附着",
+  "sampling_start_ns": 1797332787531445075,
+  "last_active": "planning",
+  "vision": {
+    "frames": 9,
+    "valid_frames": 8,
+    "mean_frame_ms": 297.42719844444446,
+    "max_frame_ms": 414.287021,
+    "reasons": {
+      "ok": 8,
+      "unstable": 1
+    },
+    "rois": {
+      "0": {
+        "frames": 9,
+        "accepted": 9,
+        "mean_ms": 184.45308255555554,
+        "rejected": {}
+      },
+      "1": {
+        "frames": 9,
+        "accepted": 9,
+        "mean_ms": 110.97861677777776,
+        "rejected": {}
+      },
+      "2": {
+        "frames": 9,
+        "accepted": 9,
+        "mean_ms": 167.41663999999997,
+        "rejected": {}
+      },
+      "3": {
+        "frames": 9,
+        "accepted": 8,
+        "mean_ms": 175.1877367777778,
+        "rejected": {
+          "rmse": 1
+        }
+      }
+    }
+  },
+  "vision_layout": {
+    "samples": 5,
+    "valid": true,
+    "observed": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      false
+    ],
+    "observation_count": 3,
+    "radius_mm": 145.64892187668426,
+    "fitting_error_mm": 0.8281013854664454
+  },
+  "sampling_s": 2.87558908,
+  "queue": [
+    {
+      "pick_index": 1,
+      "target_id": 1,
+      "state": 5,
+      "planning_source": 0,
+      "plan_attempt": 0,
+      "cache_hit": false,
+      "candidates": 0,
+      "planning_seconds": 0.0,
+      "waiting_seconds": 0.0,
+      "blocking_seconds": 0.0,
+      "message": "活动矿仍然附着",
+      "invalidation_reason": ""
+    },
+    {
+      "pick_index": 2,
+      "target_id": 2,
+      "state": 7,
+      "planning_source": 0,
+      "plan_attempt": 0,
+      "cache_hit": false,
+      "candidates": 0,
+      "planning_seconds": 0.0,
+      "waiting_seconds": 0.0,
+      "blocking_seconds": 0.0,
+      "message": "",
+      "invalidation_reason": ""
+    },
+    {
+      "pick_index": 3,
+      "target_id": 4,
+      "state": 7,
+      "planning_source": 0,
+      "plan_attempt": 0,
+      "cache_hit": false,
+      "candidates": 0,
+      "planning_seconds": 0.0,
+      "waiting_seconds": 0.0,
+      "blocking_seconds": 0.0,
+      "message": "",
+      "invalidation_reason": ""
+    }
+  ],
+  "planning_blocking_seconds": 0.0,
+  "background_wait_seconds": 0.0,
+  "background_hits": 0,
+  "background_misses": 0,
+  "replan_count": 0,
+  "replan_reasons": [],
+  "end_ns": 1797332790409272786,
+  "failure_reason": "活动矿仍然附着",
+  "failed_target": 1,
+  "failure_stage": "planning"
+}

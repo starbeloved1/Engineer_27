@@ -1,0 +1,74 @@
+{
+  "start_ns": 1797327781219398075,
+  "host": "yahboom",
+  "domain": "6",
+  "branch": "jetson",
+  "commit": "59d3a2f29b0dc1d7b951f44cbbbd5b455a5043e2",
+  "dirty": true,
+  "launches": [
+    {
+      "owner": 15552,
+      "config": "/home/jetson/Engineer_27/config/1.json",
+      "arguments": {
+        "debug": "false",
+        "use_rviz": "false"
+      },
+      "started_ns": 1797327781109930084,
+      "hardware": {
+        "use_mock_hardware": true,
+        "serial_port": "/dev/ttyACM0",
+        "baud_rate": 115200,
+        "tx_rate": 20.0,
+        "feedback_rate": 50.0,
+        "receive_timeout_ms": 300.0,
+        "startup_timeout_ms": 3000.0,
+        "joint_min_degrees": [
+          -180.0,
+          -180.0,
+          -180.0,
+          -180.0,
+          -180.0,
+          -180.0
+        ],
+        "joint_max_degrees": [
+          180.0,
+          180.0,
+          180.0,
+          180.0,
+          180.0,
+          180.0
+        ],
+        "mock_mode": 2,
+        "mock_initial_positions": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mock_storage_seconds": 0.8,
+        "storage_first": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "storage_second": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mock_storage_fail_round": 0
+      }
+    }
+  ],
+  "use_mock_hardware": true,
+  "end_ns": 1797327839146251516
+}

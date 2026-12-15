@@ -1,0 +1,66 @@
+{
+  "tasks": 2,
+  "results": {
+    "failed": 2
+  },
+  "failed_by_stage": {
+    "planning": 2
+  },
+  "mean_sampling_s": 2.110353216,
+  "mean_planning_s": 4.510348624000001,
+  "mean_candidates": 0.0,
+  "mean_detour_ratio": null,
+  "index": [
+    {
+      "directory": "task_001",
+      "task_id": 1,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "取矿无完整解 夹紧或拔离×19 接近×5 跳变×5 阶段衔接×34 approach CartesianPath: min_fraction not met. Achieved: 0.541667"
+    },
+    {
+      "directory": "task_002",
+      "task_id": 2,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "取矿无完整解 夹紧或拔离×19 接近×7 跳变×6 阶段衔接×32 extract CartesianPath: min_fraction not met. Achieved: 0.322581"
+    }
+  ],
+  "dropped_events": 0,
+  "vision": {
+    "detection_samples": 335,
+    "with_boxes": 335,
+    "max_boxes": 4,
+    "icp": {
+      "frames": 18,
+      "valid_frames": 14,
+      "mean_frame_ms": 210.97380266666664,
+      "max_frame_ms": 310.534208,
+      "reasons": {
+        "ok": 14,
+        "unstable": 4
+      },
+      "rois": {
+        "0": {
+          "frames": 18,
+          "accepted": 18,
+          "mean_ms": 132.55157511111108,
+          "rejected": {}
+        },
+        "1": {
+          "frames": 18,
+          "accepted": 18,
+          "mean_ms": 176.72677511111112,
+          "rejected": {}
+        },
+        "2": {
+          "frames": 18,
+          "accepted": 18,
+          "mean_ms": 124.41588444444446,
+          "rejected": {}
+        }
+      }
+    }
+  },
+  "captures": []
+}

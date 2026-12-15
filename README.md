@@ -2,6 +2,19 @@
 
 [自动诊断记录](MULTI_PICK.md#自动诊断记录) · 默认随启动器运行，复盘从 `logs/latest/summary.json` 开始。
 
+## 编译并发
+
+`build.sh -j N`（也支持 `-jN`、`--jobs N`）设置单个包内部的编译并发数，同时传给 CMake 和 Make。未指定时使用 `CMAKE_BUILD_PARALLEL_LEVEL`，否则默认 2；已有的 Make 并发设置在未显式传 `-j` 时保留。只修改 MTC 时可增量编译该包：
+
+```bash
+cd /home/jetson/Engineer_27
+./build.sh -j 2 --packages-select engineer_mtc
+# 内存足够时可尝试 4 个编译任务
+./build.sh -j 4 --packages-select engineer_mtc
+```
+
+`--parallel-workers` 控制同时构建的包数，不是单包内部的编译并发。全工作区构建时可用 `--executor sequential` 避免多个包各自并发占用内存。脚本在检测到 `ccache` 时自动启用 C++ 编译缓存；首次构建仍需编译，后续相同输入可复用缓存。无需删除 build/install；消息或依赖接口改变时用 `--packages-up-to engineer_mtc` 连依赖构建。
+
 ## 视觉目录结构
 
 相机和录像由独立的共享分组提供，取矿与兑矿并列消费相机输入：
@@ -60,7 +73,7 @@ Jetson 运行 `./run.sh mode:=mtc use_rviz:=false`，Ubuntu 22.04 电脑运行 `
 
 `debug: true` 时，`mode` 选择 `mtc`、`vision` 或 `pose`。`use_rviz` 控制机械臂 RViz，四个 `start_*` 开关用于视觉模式。`start_icp` 在取矿视觉的 `start_detector` 开启时生效；兑矿 `pose` 模式的 `start_detector` 同时控制检测与 PnP，`start_icp` 不使用。省略 `debug` 时默认开启。
 
-`debug: false` 时，常驻硬件控制、MoveIt、MTC、共享相机、视觉监督器、Foxglove Bridge 和录像节点，RViz 仍由 `use_rviz` 控制。此时使用各包默认 YAML 和节点默认解释器，其余 JSON 启动字段及其命令行覆盖跳过。录像是否保存视频由相机 YAML 的 `video` 控制，硬件选择由串口 YAML 的 `use_mock_hardware` 控制，运动由 MTC 的 `execute` 或 `start` 服务触发。
+`debug: false` 时，常驻硬件控制、MoveIt、MTC、共享相机、视觉监督器、Foxglove Bridge 和录像节点，RViz 仍由 `use_rviz` 控制。两种 debug 模式均应用 JSON 启动开关、配置路径、解释器和 `parameters` 覆盖；未覆盖项沿用包内 YAML。mode 在完整模式下不裁剪 MTC 与视觉组合。运动仍由 MTC 的 `execute` 或 `start` 服务触发。
 
 录像作为旁路进程运行：录像节点或其 launch 退出时只停止录制，不触发主链路停机。相机、检测、解算及运动相关核心进程仍按原规则监测，任一核心 launch 退出时统一关闭整套系统。用户按 Ctrl+C 时也会统一关闭录像，让节点正常释放视频文件。该规则同时适用于 `vision`、`pose` 和 `debug:false` 比赛组合；关闭全部核心启动开关、仅运行录像时，启动器随录像进程自身结束。
 
@@ -114,15 +127,17 @@ MTC 参数现按 `robot`（模型、工具及公共运动缩放）、`scene`（�
 
 机器人、场景资源和目标订阅／采样配置在启动时固定；动作参数由对应 planner 每次规划时读取，已生成的计划保留当时的参数。
 
-`debug: true` 时，启动脚本先读取包内 YAML，再合并显式配置文件，最后应用 `parameters`。合并结果保存在 `.cache/startup/`，并通过现有 launch 参数传给节点。设置为 `null` 或移除某个参数即可沿用基础配置。字段名称和类型按基础 YAML 校验，距离单位沿用原参数定义。
+无论 debug 为 true 或 false，启动脚本都先读取包内 YAML，再合并显式配置文件，最后应用 `parameters`。合并结果保存在 `.cache/startup/`，并通过现有 launch 参数传给节点。设置为 `null` 或移除某个参数即可沿用基础配置。字段名称和类型按基础 YAML 校验，距离单位沿用原参数定义。
 
 `mock_mode` 仅在模拟硬件下生效，1 为手动，2 为自动取矿，3 为兑矿抓柱。`execution.mode` 可选 `auto` 或 `step`。
 
-修改后重新运行 `./run.sh` 生效。`debug: false` 时使用包内比赛配置，跳过 `parameters` 覆盖。
+修改后重新运行 `./run.sh` 生效。`debug: false` 时同样应用 `parameters` 覆盖。
 
 ## 单目标任务与视觉切换
 
-比赛入口 `./run.sh debug:=false` 使用包内 YAML。视觉监督器订阅 `/serial_driver/status`，mode 2 加载 YOLO、模型点云与 ICP，mode 3 加载关键点检测与 PnP，mode 1 或反馈失效时关闭业务视觉。切换时先等旧进程退出，保留共享相机、录像和控制节点。切换本身不会触发运动。独立调试的 `vision`、`pose` 模式仍直接启动指定视觉。
+自动取矿每次 `start`（包括串口 START 触发）按无附着的新一轮处理：受理后先删除旧活动矿的附着及世界模型，清除旧接触复核标志，再重新采视觉。只清理当前活动矿，不删除已存车矿，也不发送松爪指令。忙碌、旧轨迹停止／恢复未确认、模式与硬件检查仍保留；手动 plan、存矿和兑矿入口不采用此重置。
+
+比赛入口 `./run.sh debug:=false` 使用包内 YAML 并应用 JSON 覆盖。当前按用户要求注释了视觉监督器的硬件状态订阅和反馈超时停机逻辑，固定常开取矿 YOLO、模型点云与 ICP，不随硬件 mode 或反馈断档关闭，也不自动切换到兑矿视觉。业务进程异常退出及总入口退出仍按原规则清理。MTC 和串口的模式、时效及执行资格检查保持原样。独立调试的 `vision`、`pose` 模式仍直接启动指定视觉。
 
 `/vision_supervisor/status` 报告 STOPPED、STARTING、READY 或 FAILED。取矿 mode 2 以 YOLO 检测消息采集年龄和接收间隔不超过 1 秒判断就绪（`pick.detection_topic` 默认 `/vision/yolo/detections`、`pick.detection_max_age` 默认 1.0），可暂时没有检测框，不等待 ICP 位姿；比赛视觉监督器同样使用 1 秒 YOLO 时效。兑矿 mode 3 仍按原视觉业务帧判断就绪。切换期间和模型尚未就绪时拒绝任务，就绪后重新发指令。模拟与真实硬件共用模式反馈，自动任务还要求发送使能 `tx_enabled` 和有效控制权。
 
@@ -177,7 +192,7 @@ ROI 日志中的 `rmse` 为内点均方根误差，`capped` 为截断误差，�
 | false | auto | 整轮点一次「规划」，每矿点一次「执行」，连续完成该矿的三个阶段 |
 | true | 忽略 | 点一次「启动」跑完整轮 |
 
-手动模式下，「规划」采集一次六矿快照并规划第一矿。前两矿拔离成功立即自动请求存矿，无需额外点击。存矿完成、场景解除附着、控制器交还并收到新关节反馈后，自动规划下一矿。面板再次显示「规划就绪」后，可重播当前矿轨迹，点「执行」才开始下一矿。第三矿拔离即成功，保持附着。取消结束整轮。
+手动模式下，「规划」采集一次六矿快照并规划第一矿。前两矿拔离成功立即自动请求存矿，无需额外点击。存矿完成、场景解除附着、控制器交还并收到新关节反馈后，自动规划下一矿。面板再次显示「规划就绪」后，可重播当前矿轨迹，点「执行」才开始下一矿。第三矿拔离成功后等待 5 秒，清除该矿的场景附着与世界模型，再报告整轮成功；不发送松爪指令。取消结束整轮。
 
 RViz 面板的规划诊断来自 [PickDiagnostics](ros2_ws/src/engineer_msg/msg/PickDiagnostics.msg)。可执行 `ros2 topic echo /engineer_mtc/pick_diagnostics` 查看完整计数、关节行程、预抓取绕行比和分段时间。取矿沿用宽松碰撞许可，后续任务起点使用相同许可。相对跳变倍率 2.5 和单关节步长上限 10° 在原始笛卡尔 IK 序列上检查。以上配置没有验证真实机械限位、邻矿或自碰撞。
 
@@ -190,7 +205,7 @@ RViz 面板的规划诊断来自 [PickDiagnostics](ros2_ws/src/engineer_msg/msg/
 ./run.sh --config config/multi_pick_step.json mode:=vision
 ```
 
-待视觉就绪后，在「MTC 控制」面板点「规划」。如需每矿连续执行，将同一配置中的 `execution.mode` 改成 `auto` 并重启。保持 `debug: true`，比赛入口会忽略 JSON 参数覆盖。
+待视觉就绪后，在「MTC 控制」面板点「规划」。如需每矿连续执行，将同一配置中的 `execution.mode` 改成 `auto` 并重启。此分终端示例保持 `debug: true`；`debug: false` 同样应用 JSON 覆盖，但会启动完整组合。
 
 ### 无相机离线验证
 
@@ -213,12 +228,12 @@ python3 tools/internal/tests/multi_pick_smoke.py cloud
 ./run.sh --config config/multi_pick.json mode:=vision
 ```
 
-待视觉就绪，在 RViz 选择启动，或在已加载工作区和 `tools/internal/ros_env.sh` 的终端调用 `ros2 service call /engineer_mtc/start std_srvs/srv/Trigger '{}'`。不要用 `debug:=false` 加载这个示例，比赛模式会跳过 JSON 参数覆盖。
+待视觉就绪，在 RViz 选择启动，或在已加载工作区和 `tools/internal/ros_env.sh` 的终端调用 `ros2 service call /engineer_mtc/start std_srvs/srv/Trigger '{}'`。分终端运行时保持 `debug:=true`，避免完整模式重复启动相机；两种模式都会应用 JSON 参数覆盖。
 
 - `pick.multi_target=true` 和 `execution.automatic=true` 启用三矿。`pick.pick_order` 是三个不同的 0～5 编号，默认 `[1, 2, 4]`。初始画面上方为 0，顺时针编号。底盘与资源站整轮保持相对静止。
 - `TargetLock` 的 `layout` 和 `samples` 指定采集类型和帧数。多矿锁框后使用新点云，依据采集时间的手眼 TF 在 `base_link` 拟合正六边形。中心和半径按三维位置求解，轴线用于匹配验收，矿 +Z 统一朝内。局部 X 沿背向相机的平面法向。默认至少 3 个有效观测、5 帧融合、5 秒采样预算。非零 `hexagon_nominal_radius` 指中心至矿腰部原点的实际距离（米），0 表示估计。原二维后处理开关已移除。
 - `/vision/icp/object_poses/layout` 发布 `MineralLayout`。只使用本次 token 且 valid 的完整结果。observed 和 observation_count 表示窗口内各帧直接匹配矿位的并集，fitting_error 为位置残差均方根（米），不能表示绝对标定误差。RViz 的 `/engineer_mtc/layout_markers` 显示初始快照，绿色为直接观测，橙色为推算，箭头朝向小头。MTC 按配置从完整六矿选取目标。
-- `/engineer_mtc/task_status` 整轮保持同一 task_id。pick_index 为 1～3，target_id 为矿位，stage 为当前单矿动作阶段。前两次拔离后进入 WAITING_STORAGE（10），确认存放、场景清除、控制器和新关节反馈就绪后重新规划。第三次拔离保持附着并进入 SUCCEEDED。失败、超时或 cancel 结束整轮，不自动重试。
+- `/engineer_mtc/task_status` 整轮保持同一 task_id。pick_index 为 1～3，target_id 为矿位，stage 为当前单矿动作阶段。前两次拔离后进入 WAITING_STORAGE（10），确认存放、场景清除、控制器和新关节反馈就绪后重新规划。第三次拔离后保持 EXECUTING 等待 5 秒，清除场景附着与世界模型，再进入 SUCCEEDED；等待期间可取消，取消后不执行延时清理。失败、超时或 cancel 结束整轮，不自动重试。
 - 存矿请求走 `/serial_driver/storage_request`，进度通过 `/serial_driver/status` 的 storage_* 字段反馈。任务、采集代次和存矿轮次必须一致。模拟器等待控制器释放关节，插值至 mock_storage_first 或 mock_storage_second（六轴 rad，默认均回零），打开夹爪，再由控制器从反馈位置重新接管。mock_storage_seconds 默认 0.8 秒，mock_storage_fail_round 可设 1 或 2 注入失败，pick.storage_timeout 默认 10 秒。
 - 模拟存矿仅验证交接。未实现邻矿、车上已存矿的碰撞建模，也未规划模拟存矿的避碰轨迹。初始位置、实物手眼外参、真实半径和夹持精度须单独验证。
 
@@ -248,6 +263,32 @@ python3 tools/internal/tests/multi_pick_smoke.py cloud
 `engineer_mtc.yaml` 的 `exchange` 分组独立调参：默认使用 `/pose_solver/object_poses/session`，取 5 帧连续观测并按各自采集时刻转到 `base_link` 后平均。默认 `object_to_tcp_xyz: [0.0, 0.0, 0.10]`，表示从目标原点沿其自身 +Z 偏移 10 cm；`object_to_tcp_rpy` 为零。沿抓取 TCP 的 +X 接近，`pregrasp_distance` 默认 0.12 m，预抓取位沿 −X 退开同等距离；目标到 TCP 偏移、方向、规划预算及 IK 参数可单独调整，速度与加速度缩放由 `robot` 统一设置。
 
 首版兑换柱只作为位姿目标，不新增柱体碰撞模型、不附着矿，保留现有场景与自碰撞检查。夹爪反馈继续发布，额外到位确认同 pick 暂时停用；成功表示前进夹紧动作完成，不作为已可靠夹持或装配成功的证明。mode 2 执行 pick/place，mode 3 执行 exchange；模式切换会取消活动任务、作废旧计划，不自动续跑。
+
+## 开机自启动
+
+本车 systemd 服务文件为 [engineer27.service](tools/systemd/engineer27.service)，以 `jetson` 用户从 `/home/jetson/Engineer_27` 运行 `run.sh --config config/1.json`，检测解释器使用 `/home/jetson/venv`。启动时重新读取 JSON 并按 debug 选择启动组合，始终应用参数覆盖；无桌面自启应保持 `use_rviz=false`。`run.sh` 自行加载 ROS、工作区和通信域，不依赖 `.bashrc`。
+
+安装或更新服务（不启动，也不改变自启开关）：
+
+```bash
+sudo install -m 0644 /home/jetson/Engineer_27/tools/systemd/engineer27.service /etc/systemd/system/engineer27.service
+sudo systemctl daemon-reload
+```
+
+开关与查看：
+
+```bash
+sudo systemctl enable engineer27.service          # 开启下次开机自启
+sudo systemctl disable engineer27.service         # 关闭下次开机自启
+sudo systemctl start engineer27.service           # 立即启动
+sudo systemctl stop engineer27.service            # 立即停止
+sudo systemctl restart engineer27.service         # 修改 JSON 后重启加载
+systemctl is-enabled engineer27.service
+systemctl status engineer27.service
+journalctl -u engineer27.service -f
+```
+
+`enable --now` 同时开启自启并启动，`disable --now` 同时关闭自启并停止。服务失败后每隔 10 秒重试，`StartLimitIntervalSec=0` 取消启动次数限制。修改服务文件后执行 `sudo systemctl daemon-reload`；若此前已触发次数上限，再执行 `sudo systemctl reset-failed engineer27.service` 和 `sudo systemctl start engineer27.service` 恢复运行。主动 stop 不触发自动重启。停止时先向 `run.sh` 发送 SIGINT，由其清理子进程，30 秒超时后 systemd 清理残留。手动运行同一流程前先停止服务，以免触发工作区流程锁。旧 `engineer_mtc_autostart.service` 属于 `engineer_2026`，保留其禁用状态。
 
 ## 辅助工具
 

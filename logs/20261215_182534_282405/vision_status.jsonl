@@ -1,0 +1,3 @@
+{"received_ns":1797330336593751464,"data":{"mode":0,"state":0,"message":"等待启动常开取矿视觉"}}
+{"received_ns":1797330336677514376,"data":{"mode":2,"state":1,"message":"视觉启动中"}}
+{"received_ns":1797330375776412808,"data":{"mode":2,"state":3,"message":"yolo_detector 意外退出"}}

@@ -1,0 +1,44 @@
+{
+  "tasks": 1,
+  "results": {
+    "succeeded": 1
+  },
+  "failed_by_stage": {},
+  "mean_sampling_s": 0.877883452,
+  "mean_planning_s": 0.460319487,
+  "mean_candidates": 4.0,
+  "mean_detour_ratio": 1.155876048627918,
+  "index": [
+    {
+      "directory": "task_001",
+      "task_id": 1,
+      "type": "pick",
+      "result": "succeeded",
+      "failure_reason": null
+    }
+  ],
+  "dropped_events": 0,
+  "vision": {
+    "detection_samples": 826,
+    "with_boxes": 795,
+    "max_boxes": 4,
+    "icp": {
+      "frames": 5,
+      "valid_frames": 5,
+      "mean_frame_ms": 117.27436420000001,
+      "max_frame_ms": 166.039823,
+      "reasons": {
+        "ok": 5
+      },
+      "rois": {
+        "0": {
+          "frames": 5,
+          "accepted": 5,
+          "mean_ms": 105.2440882,
+          "rejected": {}
+        }
+      }
+    }
+  },
+  "captures": []
+}

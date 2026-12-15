@@ -1,0 +1,1 @@
+{"received_ns":1797342133180634376,"data":{"/hardware_supervisor":{"controller_poll_interval":0.5,"controller_request_timeout":3.0,"controllers":["arm_controller","gripper_controller"],"status_timeout":0.3,"use_sim_time":false}}}

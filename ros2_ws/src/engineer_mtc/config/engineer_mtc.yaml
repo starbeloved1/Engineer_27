@@ -6,8 +6,8 @@ engineer_mtc:
       planning_group: arm_control
       tip_link: link_6
       gripper_group: gripper
-      velocity_scaling: 0.2 # 三种任务共用的速度比例
-      acceleration_scaling: 0.7 # 三种任务共用的加速度比例
+      velocity_scaling: 1.2 # 三种任务共用的速度比例
+      acceleration_scaling: 1.2 # 三种任务共用的加速度比例
       tip_to_tcp_xyz: [0.12, 0.0, 0.0] # TCP 沿 link_6 正 X 偏移
       tip_to_tcp_rpy: [0.0, 0.0, 0.0]
 
@@ -17,7 +17,7 @@ engineer_mtc:
       energy_urdf: ""
 
     execution:
-      automatic: false # true 仅接受 start，连续执行
+      automatic: true # true 仅接受 start，连续执行
       target_wait_timeout: 5.0 # s，锁框和连续取样共用
       mode: step # 手动流程：auto 连续执行；step 每阶段等待
       max_joint_age: 1.0 # s
@@ -27,7 +27,7 @@ engineer_mtc:
       detection_topic: /vision/yolo/detections
       detection_max_age: 1.0 # 开始规划前只检查 YOLO 消息采集／接收时效，s
       multi_target: false # mode 2 多矿，手动可预览，执行需存矿协议
-      pick_order: [1, 2, 4] # 初始画面顶部为 0，顺时针
+      pick_order: [4, 2, 5] # 初始画面顶部为 0，顺时针
       storage_timeout: 10.0 # s，包含交还控制器
       pose_topic: /vision/icp/object_poses # 物体原点／轴向为 URDF energy_link，header 指定表达参考系
       target_index: 0 # 锁定的原始检测框编号
@@ -54,8 +54,8 @@ engineer_mtc:
       jump_threshold: 4.0 # 相对平均步长倍率
       max_joint_step_deg: 10.0 # 笛卡尔 IK 逐关节步长上限
       cartesian_step: 0.005 # m，直线插值步长
-      object_to_tcp_xyz: [0.0, 0.0, 0.0] # m，抓取视觉输出的物体原点
-      object_to_tcp_rpy: [0.0, 0.0, 0.0] # rad，TCP 与物体坐标系同向
+      object_to_tcp_xyz: [0.0, 0.0, 0.0] # m，矿坐标系下的抓取位置偏移，当前不偏移
+      object_to_tcp_rpy: [3.141592653589793, 0.0, 0.0] # rad，绕矿 X 翻转180°，TCP Z 与矿 Z 反向
       approach_axis: [1.0, 0.0, 0.0] # TCP 坐标系下的接近方向
       pregrasp_distance: 0.12 # m
       include_approach: true

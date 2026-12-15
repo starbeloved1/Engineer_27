@@ -1,0 +1,76 @@
+/diagnostic_recorder:
+  enabled: true
+  joint_sample_hz: 10.0
+  max_storage_mb: 500
+  record_joint_states: true
+  record_warnings: true
+/serial_driver:
+  baud_rate: 115200
+  feedback_rate: 50.0
+  joint_max_degrees:
+  - 180.0
+  - 180.0
+  - 180.0
+  - 180.0
+  - 180.0
+  - 180.0
+  joint_min_degrees:
+  - -180.0
+  - -180.0
+  - -180.0
+  - -180.0
+  - -180.0
+  - -180.0
+  mock_initial_positions:
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  mock_mode: 2
+  mock_storage_fail_round: 0
+  mock_storage_seconds: 0.8
+  receive_timeout_ms: 300.0
+  serial_port: /dev/ttyACM0
+  startup_timeout_ms: 3000.0
+  storage_first:
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  storage_second:
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  tx_rate: 50.0
+  use_mock_hardware: false
+/yolo_detector:
+  color_topic: /camera/camera/color/image_raw
+  conf_thres: 0.7
+  detection_topic: /vision/yolo/detections
+  device: gpu
+  imgsz: 640
+  input_reliability: reliable
+  iou_thres: 0.45
+  locked_detection_rate_hz: 10.0
+  log_every_n: 30
+  model_path: model/best.pt
+  overlay_camera_info_topic: /camera/camera/color/camera_info
+  overlay_cloud_enabled: true
+  overlay_cloud_max_age: 1.5
+  overlay_cloud_max_points: 8000
+  overlay_cloud_radius: 1
+  overlay_cloud_topic: /vision/icp/aligned_cloud
+  use_manual_roi: false
+  use_sim_time: false
+  visualization_jpeg_quality: 80
+  visualization_rate_hz: 0.0
+  visualization_topic: /vision/visualization/image
+

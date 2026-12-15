@@ -1,0 +1,58 @@
+{
+  "tasks": 1,
+  "results": {
+    "failed": 1
+  },
+  "failed_by_stage": {
+    "execution": 1
+  },
+  "mean_sampling_s": 1.38088448,
+  "mean_planning_s": 1.566112544,
+  "mean_candidates": 16.666666666666668,
+  "mean_detour_ratio": 1.0389458358536994,
+  "index": [
+    {
+      "directory": "task_001",
+      "task_id": 1,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "阶段执行失败，MoveIt code=-4"
+    }
+  ],
+  "dropped_events": 0,
+  "vision": {
+    "detection_samples": 305,
+    "with_boxes": 227,
+    "max_boxes": 3,
+    "icp": {
+      "frames": 5,
+      "valid_frames": 5,
+      "mean_frame_ms": 218.6284864,
+      "max_frame_ms": 360.843904,
+      "reasons": {
+        "ok": 5
+      },
+      "rois": {
+        "0": {
+          "frames": 5,
+          "accepted": 5,
+          "mean_ms": 134.02211200000002,
+          "rejected": {}
+        },
+        "1": {
+          "frames": 5,
+          "accepted": 5,
+          "mean_ms": 187.5401472,
+          "rejected": {}
+        },
+        "2": {
+          "frames": 5,
+          "accepted": 5,
+          "mean_ms": 136.9838336,
+          "rejected": {}
+        }
+      }
+    }
+  },
+  "captures": []
+}

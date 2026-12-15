@@ -1,0 +1,82 @@
+{
+  "start_ns": 1797343273010535376,
+  "host": "yahboom",
+  "domain": "6",
+  "branch": "jetson",
+  "commit": "59d3a2f29b0dc1d7b951f44cbbbd5b455a5043e2",
+  "dirty": true,
+  "launches": [
+    {
+      "owner": 7369,
+      "config": "/home/jetson/Engineer_27/config/1.json",
+      "arguments": {
+        "debug": "false",
+        "mode": "vision",
+        "use_rviz": "false",
+        "start_camera": "true",
+        "start_detector": "true",
+        "start_icp": "true",
+        "start_bridge": "true",
+        "mtc_config": "/home/jetson/Engineer_27/.cache/startup/a107983c62d5eb5f89df4d31dc3868a2a3c29ce7a131318a1fab7998aa463b31/mtc_config.yaml",
+        "hardware_config": "/home/jetson/Engineer_27/.cache/startup/7e227a2d7e718c6e732da7dca595b87d8d22f5fd7c1ab24b69a299befeb35555/hardware_config.yaml",
+        "camera_config": "/home/jetson/Engineer_27/.cache/startup/d50d7338074f38aee6a03bbfe639a70d9dacd65607543e21f881bac400e27ffd/camera_config.yaml",
+        "vision_config": "/home/jetson/Engineer_27/.cache/startup/2e56e3225e11072d9760cad3674ed83a28c712b3e2213852ce08c627e6b53605/vision_config.yaml"
+      },
+      "started_ns": 1797343272861877285,
+      "hardware": {
+        "use_mock_hardware": false,
+        "serial_port": "/dev/ttyACM0",
+        "baud_rate": 115200,
+        "tx_rate": 50.0,
+        "feedback_rate": 50.0,
+        "receive_timeout_ms": 300.0,
+        "startup_timeout_ms": 3000.0,
+        "joint_min_degrees": [
+          -180.0,
+          -180.0,
+          -180.0,
+          -180.0,
+          -180.0,
+          -180.0
+        ],
+        "joint_max_degrees": [
+          180.0,
+          180.0,
+          180.0,
+          180.0,
+          180.0,
+          180.0
+        ],
+        "mock_mode": 2,
+        "mock_initial_positions": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mock_storage_seconds": 0.8,
+        "storage_first": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "storage_second": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mock_storage_fail_round": 0
+      }
+    }
+  ],
+  "end_ns": 1797343273520415294
+}

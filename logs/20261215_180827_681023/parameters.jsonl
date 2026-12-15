@@ -1,0 +1,2 @@
+{"received_ns":1797329311787195896,"data":{"/hardware_supervisor":{"controller_poll_interval":0.5,"controller_request_timeout":3.0,"controllers":["arm_controller","gripper_controller"],"status_timeout":0.3,"use_sim_time":false}}}
+{"received_ns":1797329311787267096,"data":{"/vision_supervisor":{"use_sim_time":false,"vision_config":"/home/jetson/Engineer_27/.cache/startup/2e56e3225e11072d9760cad3674ed83a28c712b3e2213852ce08c627e6b53605/vision_config.yaml","yolo_python":"","pose_config":"","pose_python":"","start_detector":true,"start_icp":true}}}

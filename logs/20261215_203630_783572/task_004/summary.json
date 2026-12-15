@@ -1,0 +1,22 @@
+{
+  "directory": "task_004",
+  "start_ns": 1797338293370620921,
+  "result": "failed",
+  "task_id": 4,
+  "vision_token": 1797338293366652155,
+  "type": "multi_pick",
+  "automatic": true,
+  "execution_mode": "auto",
+  "phase": 6,
+  "stage": 0,
+  "target_id": 0,
+  "pick_index": 0,
+  "message": "新一轮取矿未能清除活动矿场景",
+  "sampling_start_ns": 1797338293370620921,
+  "last_active": "vision",
+  "sampling_s": 6.789657664,
+  "end_ns": 1797338300160278585,
+  "failure_reason": "新一轮取矿未能清除活动矿场景",
+  "failed_target": null,
+  "failure_stage": "vision"
+}

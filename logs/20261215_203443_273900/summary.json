@@ -1,0 +1,17 @@
+{
+  "tasks": 0,
+  "results": {},
+  "failed_by_stage": {},
+  "mean_sampling_s": null,
+  "mean_planning_s": null,
+  "mean_candidates": null,
+  "mean_detour_ratio": null,
+  "index": [],
+  "dropped_events": 0,
+  "vision": {
+    "detection_samples": 148,
+    "with_boxes": 148,
+    "max_boxes": 3
+  },
+  "captures": []
+}

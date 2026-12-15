@@ -13,9 +13,9 @@ usage() {
                [yolo_python:=FILE]
                [pose_config:=FILE] [pose_python:=FILE]
 默认读取 config/1.json，命令行参数覆盖 JSON 中的同名配置。
-debug=true 按配置选择模式和开关；debug=false 同时启动 MTC 和完整视觉流程，使用包内默认配置，RViz 由 use_rviz 控制。
+debug=true 按配置选择模式和开关；debug=false 同时启动 MTC 和视觉流程，两种模式均应用 JSON 配置覆盖。
 --config FILE 可选择其他 JSON；JSON 中的相对路径以该文件所在目录为基准。
-debug=true 时，parameters 中的节点参数会合并到 .cache/startup 下的启动配置。
+parameters 中的节点参数始终合并到 .cache/startup 下的启动配置。
 默认 mtc：启动硬件控制、MoveIt、engineer_mtc 和任务 RViz；启动不自动执行运动。
 serial_driver/config/serial_driver.yaml 的 use_mock_hardware 选择模拟(true)/真实串口(false)。
 机械臂 RViz 由 use_rviz 控制，未配置时读取 sim_controller/config/sim_controller.yaml。
@@ -23,7 +23,7 @@ vision：启动共享 D435／Bridge／录像，以及 vision_nodes 的 YOLO 和 
 vision_pcl：保留为 vision 的兼容别名；各节点加载各自包内的 config。
 pose：启动已有 D435、pose_detector、pnp_solver、Bridge 和录像，输出科技核心位姿，不启动运动控制。
       start_detector 控制检测与 PnP 两个节点；start_icp 在此模式不使用。
-      debug=false 根据串口 mode 启停取矿或兑矿视觉；独立兑矿调试使用 debug=true mode=pose。
+      debug=false 当前常开取矿视觉；独立兑矿调试使用 debug=true mode=pose。
 Foxglove 连接 ws://127.0.0.1:8765，查看视觉图像和点云。
 各包 launch 独立加载默认 YAML，配置路径参数仅用于显式覆盖；Ctrl+C 统一退出。
 录像为旁路进程，异常退出不停止主链路；主链路结束时仍统一关闭录像。
@@ -220,7 +220,8 @@ if [[ "$mode" == vision || "$debug" == false ]]; then
     start_launch camera_driver camera_driver.launch.py "${camera_arguments[@]}"
   fi
   if [[ "$debug" == false ]]; then
-    start_launch vision_manager supervisor.launch.py
+    start_launch vision_manager supervisor.launch.py "${detector_arguments[@]}" "${pose_arguments[@]}" \
+      "start_detector:=$start_detector" "start_icp:=$start_icp"
   elif [[ "$start_detector" == true ]]; then
     start_launch yolo_detector yolo_detector.launch.py "${detector_arguments[@]}"
     if [[ "$start_icp" == true ]]; then

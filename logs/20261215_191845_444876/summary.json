@@ -1,0 +1,71 @@
+{
+  "tasks": 2,
+  "results": {
+    "failed": 2
+  },
+  "failed_by_stage": {
+    "planning": 2
+  },
+  "mean_sampling_s": 1.8190885645,
+  "mean_planning_s": 3.633104677,
+  "mean_candidates": 0.0,
+  "mean_detour_ratio": null,
+  "index": [
+    {
+      "directory": "task_001",
+      "task_id": 1,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "取矿无完整解 夹紧或拔离×35 接近×8 跳变×2 approach CartesianPath: min_fraction not met. Achieved: 0.800000"
+    },
+    {
+      "directory": "task_002",
+      "task_id": 2,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "取矿无完整解 夹紧或拔离×35 接近×8 跳变×2 extract CartesianPath: min_fraction not met. Achieved: 0.354839"
+    }
+  ],
+  "dropped_events": 0,
+  "vision": {
+    "detection_samples": 329,
+    "with_boxes": 329,
+    "max_boxes": 4,
+    "icp": {
+      "frames": 10,
+      "valid_frames": 10,
+      "mean_frame_ms": 321.810737,
+      "max_frame_ms": 431.498383,
+      "reasons": {
+        "ok": 10
+      },
+      "rois": {
+        "0": {
+          "frames": 10,
+          "accepted": 10,
+          "mean_ms": 220.4760875,
+          "rejected": {}
+        },
+        "1": {
+          "frames": 10,
+          "accepted": 10,
+          "mean_ms": 150.7322214,
+          "rejected": {}
+        },
+        "2": {
+          "frames": 10,
+          "accepted": 10,
+          "mean_ms": 184.127686,
+          "rejected": {}
+        },
+        "3": {
+          "frames": 10,
+          "accepted": 10,
+          "mean_ms": 175.83629220000003,
+          "rejected": {}
+        }
+      }
+    }
+  },
+  "captures": []
+}

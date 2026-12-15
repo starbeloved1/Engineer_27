@@ -1,0 +1,91 @@
+{
+  "tasks": 4,
+  "results": {
+    "failed": 4
+  },
+  "failed_by_stage": {
+    "planning": 4
+  },
+  "mean_sampling_s": 1.72339776675,
+  "mean_planning_s": 3.16205665175,
+  "mean_candidates": 0.0,
+  "mean_detour_ratio": null,
+  "index": [
+    {
+      "directory": "task_001",
+      "task_id": 1,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "取矿无完整解 夹紧或拔离×43 接近×1 跳变×3 extract CartesianPath: min_fraction not met. Achieved: 0.838709677 valid_points=27 next_step=27/31 frame=base_link start_xyz= 0.652021043 -0.174253254  0.400974775 target_xyz= 0.657128043 -0.305430639  0.473544825 last_xyz=0.656301314 -0.28427212 0.461838671 next_xyz= 0.656469075 -0.288504525  0.464180948 next_quat_xyzw= 0.837755969  0.200162681 0.0987482401 -0.498345886 target_quat_xyzw= 0.837755969  0.200162681 0.0987482401 -0.498345886 traveled_m=0.12580495 requested_m=0.15 rejected_after_last=0 IK_no_solution_before_validity_callback (internal reason unknown) last_link_1_joint=2.54697815 last_link_2_joint=0.0294734436 last_link_3_joint=-2.78080633 last_link_4_joint=1.71853964 last_link_5_joint=-0.787189168 last_link_6_joint=-0.359097308"
+    },
+    {
+      "directory": "task_002",
+      "task_id": 2,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "取矿无完整解 夹紧或拔离×34 接近×7 跳变×2 approach CartesianPath: min_fraction not met. Achieved: 0.8 valid_points=21 next_step=21/25 frame=base_link start_xyz= 0.502160939 -0.151332933  0.564104517 target_xyz= 0.617211997 -0.171362758  0.536499082 last_xyz= 0.594201223 -0.167356664   0.54201951 next_xyz= 0.598803828 -0.168157986  0.540915952 next_quat_xyzw=-0.849780538  0.131981743  0.056580993    0.5072006 target_quat_xyzw=-0.849780538  0.131981743  0.056580993    0.5072006 traveled_m=0.0959995912 requested_m=0.12 rejected_after_last=0 IK_no_solution_before_validity_callback (internal reason unknown) last_link_1_joint=-0.313464092 last_link_2_joint=1.80796127 last_link_3_joint=-2.7216121 last_link_4_joint=-2.99124045 last_link_5_joint=-1.15225022 last_link_6_joint=0.961912008"
+    },
+    {
+      "directory": "task_003",
+      "task_id": 3,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "取矿无完整解 夹紧或拔离×46 接近×1 跳变×3 extract CartesianPath: min_fraction not met. Achieved: 0.967741935 valid_points=31 next_step=31/31 frame=base_link start_xyz=  0.550432854 -0.0847622296   0.543955683 target_xyz= 0.562901668 -0.215528159  0.616376678 last_xyz=0.562499436  -0.2113099 0.614040504 next_xyz= 0.562901668 -0.215528159  0.616376678 next_quat_xyzw= -0.834081138  -0.213804335 -0.0789407836   0.502359148 target_quat_xyzw= -0.834081138  -0.213804335 -0.0789407836   0.502359148 traveled_m=0.145161281 requested_m=0.15 rejected_after_last=0 IK_no_solution_before_validity_callback (internal reason unknown) last_link_1_joint=2.55139132 last_link_2_joint=0.297199173 last_link_3_joint=-2.73078103 last_link_4_joint=1.40691017 last_link_5_joint=-0.831647592 last_link_6_joint=0.104559818"
+    },
+    {
+      "directory": "task_004",
+      "task_id": 4,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "取矿无完整解 无 IK×1 "
+    }
+  ],
+  "dropped_events": 0,
+  "vision": {
+    "detection_samples": 1079,
+    "with_boxes": 1079,
+    "max_boxes": 5,
+    "icp": {
+      "frames": 20,
+      "valid_frames": 20,
+      "mean_frame_ms": 277.25568445,
+      "max_frame_ms": 437.903182,
+      "reasons": {
+        "ok": 20
+      },
+      "rois": {
+        "0": {
+          "frames": 20,
+          "accepted": 20,
+          "mean_ms": 130.68022664999998,
+          "rejected": {}
+        },
+        "1": {
+          "frames": 20,
+          "accepted": 20,
+          "mean_ms": 165.87630314999998,
+          "rejected": {}
+        },
+        "2": {
+          "frames": 20,
+          "accepted": 20,
+          "mean_ms": 147.95524405000003,
+          "rejected": {}
+        },
+        "3": {
+          "frames": 10,
+          "accepted": 10,
+          "mean_ms": 220.6892069,
+          "rejected": {}
+        },
+        "4": {
+          "frames": 5,
+          "accepted": 5,
+          "mean_ms": 134.6991286,
+          "rejected": {}
+        }
+      }
+    }
+  },
+  "captures": []
+}

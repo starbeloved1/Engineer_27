@@ -1,0 +1,74 @@
+{
+  "tasks": 2,
+  "results": {
+    "failed": 2
+  },
+  "failed_by_stage": {
+    "planning": 2
+  },
+  "mean_sampling_s": 2.3849243345,
+  "mean_planning_s": 4.559147529500001,
+  "mean_candidates": 0.0,
+  "mean_detour_ratio": null,
+  "index": [
+    {
+      "directory": "task_001",
+      "task_id": 1,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "取矿无完整解 夹紧或拔离×19 接近×8 跳变×2 阶段衔接×37 预算用尽×1 extract absolute jump step=31 link_1_joint rad=-0.544709->2.581262 degrees=179.104983 ratio=23.904614"
+    },
+    {
+      "directory": "task_002",
+      "task_id": 2,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "取矿无完整解 夹紧或拔离×26 跳变×8 阶段衔接×22 extract CartesianPath: min_fraction not met. Achieved: 0.774194"
+    }
+  ],
+  "dropped_events": 0,
+  "vision": {
+    "detection_samples": 936,
+    "with_boxes": 934,
+    "max_boxes": 4,
+    "icp": {
+      "frames": 16,
+      "valid_frames": 13,
+      "mean_frame_ms": 260.1664059375,
+      "max_frame_ms": 502.864805,
+      "reasons": {
+        "ok": 13,
+        "unstable": 3
+      },
+      "rois": {
+        "0": {
+          "frames": 16,
+          "accepted": 16,
+          "mean_ms": 140.8677390625,
+          "rejected": {}
+        },
+        "1": {
+          "frames": 16,
+          "accepted": 16,
+          "mean_ms": 198.32749950000004,
+          "rejected": {}
+        },
+        "2": {
+          "frames": 16,
+          "accepted": 15,
+          "mean_ms": 158.20103475000002,
+          "rejected": {
+            "rmse": 1
+          }
+        },
+        "3": {
+          "frames": 5,
+          "accepted": 5,
+          "mean_ms": 173.09466099999997,
+          "rejected": {}
+        }
+      }
+    }
+  },
+  "captures": []
+}

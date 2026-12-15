@@ -1,0 +1,50 @@
+{
+  "tasks": 4,
+  "results": {
+    "failed": 4
+  },
+  "failed_by_stage": {
+    "vision": 4
+  },
+  "mean_sampling_s": 1.87910405375,
+  "mean_planning_s": null,
+  "mean_candidates": null,
+  "mean_detour_ratio": null,
+  "index": [
+    {
+      "directory": "task_001",
+      "task_id": 1,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "新一轮取矿未能清除活动矿场景"
+    },
+    {
+      "directory": "task_002",
+      "task_id": 2,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "新一轮取矿未能清除活动矿场景"
+    },
+    {
+      "directory": "task_003",
+      "task_id": 3,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "新一轮取矿未能清除活动矿场景"
+    },
+    {
+      "directory": "task_004",
+      "task_id": 4,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "新一轮取矿未能清除活动矿场景"
+    }
+  ],
+  "dropped_events": 0,
+  "vision": {
+    "detection_samples": 212,
+    "with_boxes": 212,
+    "max_boxes": 3
+  },
+  "captures": []
+}

@@ -1,0 +1,69 @@
+{
+  "tasks": 4,
+  "results": {
+    "succeeded": 2,
+    "failed": 2
+  },
+  "failed_by_stage": {
+    "vision": 2
+  },
+  "mean_sampling_s": 3.02911790425,
+  "mean_planning_s": 0.9060515419999999,
+  "mean_candidates": 14.0,
+  "mean_detour_ratio": 1.0771426939541366,
+  "index": [
+    {
+      "directory": "task_001",
+      "task_id": 1,
+      "type": "pick",
+      "result": "succeeded",
+      "failure_reason": null
+    },
+    {
+      "directory": "task_002",
+      "task_id": 2,
+      "type": "pick",
+      "result": "succeeded",
+      "failure_reason": null
+    },
+    {
+      "directory": "task_003",
+      "task_id": 3,
+      "type": "pick",
+      "result": "failed",
+      "failure_reason": "锁框已受理，等待有效业务帧超时"
+    },
+    {
+      "directory": "task_004",
+      "task_id": 4,
+      "type": "pick",
+      "result": "failed",
+      "failure_reason": "锁框已受理，等待有效业务帧超时"
+    }
+  ],
+  "dropped_events": 0,
+  "vision": {
+    "detection_samples": 550,
+    "with_boxes": 402,
+    "max_boxes": 5,
+    "icp": {
+      "frames": 51,
+      "valid_frames": 10,
+      "mean_frame_ms": 212.22703474509808,
+      "max_frame_ms": 383.838508,
+      "reasons": {
+        "ok": 10,
+        "base_tf": 41
+      },
+      "rois": {
+        "0": {
+          "frames": 51,
+          "accepted": 51,
+          "mean_ms": 119.80226349019608,
+          "rejected": {}
+        }
+      }
+    }
+  },
+  "captures": []
+}

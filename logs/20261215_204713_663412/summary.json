@@ -1,0 +1,81 @@
+{
+  "tasks": 4,
+  "results": {
+    "failed": 4
+  },
+  "failed_by_stage": {
+    "vision": 3,
+    "execution": 1
+  },
+  "mean_sampling_s": 4.181052834,
+  "mean_planning_s": 1.7907677703333336,
+  "mean_candidates": 17.0,
+  "mean_detour_ratio": 1.0329992617244177,
+  "index": [
+    {
+      "directory": "task_001",
+      "task_id": 1,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "六矿布局采集超时"
+    },
+    {
+      "directory": "task_002",
+      "task_id": 2,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "六矿布局采集超时"
+    },
+    {
+      "directory": "task_003",
+      "task_id": 3,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "六矿布局采集超时"
+    },
+    {
+      "directory": "task_004",
+      "task_id": 4,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "阶段执行失败，MoveIt code=-4"
+    }
+  ],
+  "dropped_events": 0,
+  "vision": {
+    "detection_samples": 574,
+    "with_boxes": 498,
+    "max_boxes": 3,
+    "icp": {
+      "frames": 37,
+      "valid_frames": 9,
+      "mean_frame_ms": 283.4950128918918,
+      "max_frame_ms": 462.809065,
+      "reasons": {
+        "ok": 9,
+        "base_tf": 28
+      },
+      "rois": {
+        "0": {
+          "frames": 37,
+          "accepted": 37,
+          "mean_ms": 142.9090675135135,
+          "rejected": {}
+        },
+        "1": {
+          "frames": 37,
+          "accepted": 37,
+          "mean_ms": 168.60359975675675,
+          "rejected": {}
+        },
+        "2": {
+          "frames": 37,
+          "accepted": 37,
+          "mean_ms": 113.05363248648648,
+          "rejected": {}
+        }
+      }
+    }
+  },
+  "captures": []
+}

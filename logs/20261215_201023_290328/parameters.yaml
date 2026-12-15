@@ -1,0 +1,310 @@
+/diagnostic_recorder:
+  enabled: true
+  joint_sample_hz: 10.0
+  max_storage_mb: 500
+  record_joint_states: true
+  record_warnings: true
+/engineer_mtc:
+  arm_control.kinematics_solver: null
+  default_planning_pipeline: ompl
+  disabled_octomap.sensor_plugin: ~disabled
+  exchange.approach_axis:
+  - 1.0
+  - 0.0
+  - 0.0
+  exchange.cartesian_step: 0.005
+  exchange.max_ik_solutions: 20
+  exchange.max_target_age: 1.5
+  exchange.max_task_solutions: 20
+  exchange.object_to_tcp_rpy:
+  - 0.0
+  - 0.0
+  - 0.0
+  exchange.object_to_tcp_xyz:
+  - 0.0
+  - 0.0
+  - 0.1
+  exchange.planner_id: RRTConnectkConfigDefault
+  exchange.planning_attempts: 10
+  exchange.planning_pipeline: ompl
+  exchange.planning_time: 5.0
+  exchange.pose_topic: /pose_solver/object_poses
+  exchange.pregrasp_distance: 0.12
+  exchange.target_average_max_age: 5.0
+  exchange.target_average_samples: 5
+  exchange.target_index: 0
+  execution.automatic: true
+  execution.hardware_status_timeout: 0.2
+  execution.max_joint_age: 1.0
+  execution.mode: step
+  execution.target_wait_timeout: 5.0
+  gripper.kinematics_solver: null
+  moveit_controller_manager: moveit_simple_controller_manager/MoveItSimpleControllerManager
+  moveit_manage_controllers: true
+  moveit_simple_controller_manager.arm_controller.action_ns: follow_joint_trajectory
+  moveit_simple_controller_manager.arm_controller.default: true
+  moveit_simple_controller_manager.arm_controller.joints:
+  - link_1_joint
+  - link_2_joint
+  - link_3_joint
+  - link_4_joint
+  - link_5_joint
+  - link_6_joint
+  moveit_simple_controller_manager.arm_controller.type: FollowJointTrajectory
+  moveit_simple_controller_manager.controller_names:
+  - arm_controller
+  - gripper_controller
+  moveit_simple_controller_manager.gripper_controller.action_ns: follow_joint_trajectory
+  moveit_simple_controller_manager.gripper_controller.default: true
+  moveit_simple_controller_manager.gripper_controller.joints:
+  - gripper_state_joint
+  moveit_simple_controller_manager.gripper_controller.type: FollowJointTrajectory
+  octomap_resolution: 0.1
+  pick.approach_axis:
+  - 1.0
+  - 0.0
+  - 0.0
+  pick.approach_half_angle_deg: 30.0
+  pick.approach_step_deg: 10.0
+  pick.background_planning: true
+  pick.cartesian_step: 0.005
+  pick.detection_max_age: 1.0
+  pick.detection_topic: /vision/yolo/detections
+  pick.extraction_axis:
+  - 0.0
+  - 0.0
+  - -1.0
+  pick.extraction_distance: 0.15
+  pick.first_pick_early_stop: true
+  pick.first_pick_timeout: 5.0
+  pick.include_approach: true
+  pick.jump_threshold: 4.0
+  pick.max_ik_solutions: 20
+  pick.max_joint_step_deg: 10.0
+  pick.max_pick_candidates: 20
+  pick.max_target_age: 2.0
+  pick.min_cost_improvement: 0.02
+  pick.min_pick_candidates: 8
+  pick.multi_target: true
+  pick.object_to_tcp_rpy:
+  - 3.141592653589793
+  - 0.0
+  - 0.0
+  pick.object_to_tcp_xyz:
+  - 0.0
+  - 0.0
+  - 0.0
+  pick.paths_per_ik: 2
+  pick.pick_order:
+  - 1
+  - 2
+  - 4
+  pick.planner_id: RRTConnectkConfigDefault
+  pick.planning_attempts: 10
+  pick.planning_pipeline: ompl
+  pick.planning_time: 5.0
+  pick.planning_total_timeout: 7.0
+  pick.pose_topic: /vision/icp/object_poses
+  pick.pregrasp_distance: 0.12
+  pick.record_candidate_details: true
+  pick.stagnation_rounds: 2
+  pick.storage_first:
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  pick.storage_second:
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  pick.storage_timeout: 10.0
+  pick.target_average_max_age: 5.0
+  pick.target_average_samples: 5
+  pick.target_index: 0
+  pick.touch_links:
+  - link_6
+  place.approach_axis:
+  - 1.0
+  - 0.0
+  - 0.0
+  place.cartesian_step: 0.005
+  place.max_ik_solutions: 10
+  place.max_task_solutions: 8
+  place.planner_id: RRTConnectkConfigDefault
+  place.planning_attempts: 10
+  place.planning_pipeline: ompl
+  place.planning_time: 5.0
+  place.retreat_distance: 0.07
+  place.storage_contact_objects: []
+  place.storage_distance: 0.1
+  place.storage_insertion_axis:
+  - 0.0
+  - 0.0
+  - -1.0
+  place.storage_rpy:
+  - 3.141592653589793
+  - 0.0
+  - 2.0943951
+  place.storage_xyz:
+  - -0.277770576390778
+  - 0.230947485257963
+  - 0.19
+  place.touch_links:
+  - link_6
+  planning_pipelines:
+  - ompl
+  publish_geometry_updates: true
+  publish_planning_scene: true
+  publish_robot_description: false
+  publish_robot_description_semantic: false
+  publish_state_updates: true
+  publish_transforms_updates: true
+  robot.acceleration_scaling: 0.6
+  robot.base_frame: base_link
+  robot.gripper_group: gripper
+  robot.planning_group: arm_control
+  robot.tip_link: link_6
+  robot.tip_to_tcp_rpy:
+  - 0.0
+  - 0.0
+  - 0.0
+  robot.tip_to_tcp_xyz:
+  - 0.12
+  - 0.0
+  - 0.0
+  robot.velocity_scaling: 0.5
+  scene.energy_urdf: ''
+  scene.object_id: energy
+  sensors:
+  - disabled_octomap
+  trajectory_execution.allowed_execution_duration_scaling: 1.5
+  trajectory_execution.allowed_goal_duration_margin: 1.0
+  trajectory_execution.allowed_start_tolerance: 0.1
+  use_sim_time: false
+/hardware_supervisor:
+  controller_poll_interval: 0.5
+  controller_request_timeout: 3.0
+  controllers:
+  - arm_controller
+  - gripper_controller
+  status_timeout: 0.3
+  use_sim_time: false
+/icp_registration:
+  aligned_cloud_topic: /vision/icp/aligned_cloud
+  base_frame: base_link
+  bbox_shrink_ratio: 0.0
+  camera_info_topic: /camera/camera/color/camera_info
+  centroid_init: true
+  detection_topic: /vision/yolo/detections
+  flip_initial_direction: true
+  hexagon_min_observations: 3
+  hexagon_nominal_radius: 0.0
+  hexagon_vertex_count: 6
+  icp_workers: 3
+  inlier_distance: 0.012
+  input_reliability: reliable
+  layout_max_axis_deg: 25.0
+  layout_max_residual: 0.015
+  layout_stability: 0.01
+  log_debug: true
+  log_every_n: 1
+  max_corr_dist: 0.02
+  max_data_age: 2.0
+  max_icp_iter: 120
+  max_range: 1.0
+  max_registration_rmse: 0.007
+  min_axis_coverage: 0.5
+  min_inlier_ratio: 0.55
+  min_points: 80
+  ply_to_energy_rpy:
+  - 3.139041892859
+  - -1.16949e-07
+  - -3.732359e-06
+  ply_to_energy_xyz:
+  - 0.000734246038
+  - -0.001457943306
+  - 0.004333127084
+  pointcloud_topic: /camera/camera/depth/color/points
+  pose_topic: /vision/icp/object_poses
+  publish_tf: true
+  raw_aligned_cloud_topic: /vision/icp/raw_aligned_cloud
+  raw_pose_topic: /vision/icp/raw_object_poses
+  roi_cloud_topic: /vision/icp/roi_cloud
+  sor_mean_k: 20
+  sor_std_mul: 2.0
+  source_cloud_topic: /vision/model_cloud
+  target_cloud_topic: /vision/icp/target_cloud
+  target_frame: camera_link
+  use_prev_init: true
+  use_sim_time: false
+  voxel_size: 0.006
+/model_cloud_publisher:
+  frame_id: energy_model
+  model_path: assets/energy/energy.ply
+  publish_rate: 10.0
+  sample_points: 5000
+  scale: 0.001
+  topic: /vision/model_cloud
+  use_sim_time: false
+  voxel_size: 0.005
+/serial_driver:
+  baud_rate: 115200
+  feedback_rate: 50.0
+  joint_max_degrees:
+  - 180.0
+  - 180.0
+  - 180.0
+  - 180.0
+  - 180.0
+  - 180.0
+  joint_min_degrees:
+  - -180.0
+  - -180.0
+  - -180.0
+  - -180.0
+  - -180.0
+  - -180.0
+  mock_initial_positions:
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  mock_mode: 2
+  mock_storage_fail_round: 0
+  mock_storage_seconds: 0.8
+  receive_timeout_ms: 300.0
+  serial_port: /dev/ttyACM0
+  startup_timeout_ms: 3000.0
+  storage_first:
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  storage_second:
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  tx_rate: 20.0
+  use_mock_hardware: false
+/vision_supervisor:
+  pose_config: ''
+  pose_python: ''
+  start_detector: true
+  start_icp: true
+  use_sim_time: false
+  vision_config: /home/jetson/Engineer_27/.cache/startup/2e56e3225e11072d9760cad3674ed83a28c712b3e2213852ce08c627e6b53605/vision_config.yaml
+  yolo_python: ''
+

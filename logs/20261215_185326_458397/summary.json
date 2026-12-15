@@ -1,0 +1,64 @@
+{
+  "tasks": 1,
+  "results": {
+    "failed": 1
+  },
+  "failed_by_stage": {
+    "planning": 1
+  },
+  "mean_sampling_s": 1.984749327,
+  "mean_planning_s": 3.887553433,
+  "mean_candidates": 0.0,
+  "mean_detour_ratio": null,
+  "index": [
+    {
+      "directory": "task_001",
+      "task_id": 1,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "取矿无完整解 后续轨迹范围×1 夹紧或拔离×24 跳变×8 阶段衔接×20 extract CartesianPath: min_fraction not met. Achieved: 0.483871"
+    }
+  ],
+  "dropped_events": 0,
+  "vision": {
+    "detection_samples": 610,
+    "with_boxes": 610,
+    "max_boxes": 4,
+    "icp": {
+      "frames": 5,
+      "valid_frames": 5,
+      "mean_frame_ms": 338.3957008,
+      "max_frame_ms": 538.872968,
+      "reasons": {
+        "ok": 5
+      },
+      "rois": {
+        "0": {
+          "frames": 5,
+          "accepted": 5,
+          "mean_ms": 208.4029046,
+          "rejected": {}
+        },
+        "1": {
+          "frames": 5,
+          "accepted": 5,
+          "mean_ms": 144.0045302,
+          "rejected": {}
+        },
+        "2": {
+          "frames": 5,
+          "accepted": 5,
+          "mean_ms": 230.9862772,
+          "rejected": {}
+        },
+        "3": {
+          "frames": 5,
+          "accepted": 5,
+          "mean_ms": 143.1693522,
+          "rejected": {}
+        }
+      }
+    }
+  },
+  "captures": []
+}

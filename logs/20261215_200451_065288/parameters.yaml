@@ -1,0 +1,128 @@
+/diagnostic_recorder:
+  enabled: true
+  joint_sample_hz: 10.0
+  max_storage_mb: 500
+  record_joint_states: true
+  record_warnings: true
+/hardware_supervisor:
+  controller_poll_interval: 0.5
+  controller_request_timeout: 3.0
+  controllers:
+  - arm_controller
+  - gripper_controller
+  status_timeout: 0.3
+  use_sim_time: false
+/icp_registration:
+  aligned_cloud_topic: /vision/icp/aligned_cloud
+  base_frame: base_link
+  bbox_shrink_ratio: 0.0
+  camera_info_topic: /camera/camera/color/camera_info
+  centroid_init: true
+  detection_topic: /vision/yolo/detections
+  flip_initial_direction: true
+  hexagon_min_observations: 3
+  hexagon_nominal_radius: 0.0
+  hexagon_vertex_count: 6
+  icp_workers: 3
+  inlier_distance: 0.012
+  input_reliability: reliable
+  layout_max_axis_deg: 25.0
+  layout_max_residual: 0.015
+  layout_stability: 0.01
+  log_debug: true
+  log_every_n: 1
+  max_corr_dist: 0.02
+  max_data_age: 2.0
+  max_icp_iter: 120
+  max_range: 1.0
+  max_registration_rmse: 0.007
+  min_axis_coverage: 0.5
+  min_inlier_ratio: 0.55
+  min_points: 80
+  ply_to_energy_rpy:
+  - 3.139041892859
+  - -1.16949e-07
+  - -3.732359e-06
+  ply_to_energy_xyz:
+  - 0.000734246038
+  - -0.001457943306
+  - 0.004333127084
+  pointcloud_topic: /camera/camera/depth/color/points
+  pose_topic: /vision/icp/object_poses
+  publish_tf: true
+  raw_aligned_cloud_topic: /vision/icp/raw_aligned_cloud
+  raw_pose_topic: /vision/icp/raw_object_poses
+  roi_cloud_topic: /vision/icp/roi_cloud
+  sor_mean_k: 20
+  sor_std_mul: 2.0
+  source_cloud_topic: /vision/model_cloud
+  target_cloud_topic: /vision/icp/target_cloud
+  target_frame: camera_link
+  use_prev_init: true
+  use_sim_time: false
+  voxel_size: 0.006
+/model_cloud_publisher:
+  frame_id: energy_model
+  model_path: assets/energy/energy.ply
+  publish_rate: 10.0
+  sample_points: 5000
+  scale: 0.001
+  topic: /vision/model_cloud
+  use_sim_time: false
+  voxel_size: 0.005
+/serial_driver:
+  baud_rate: 115200
+  feedback_rate: 50.0
+  joint_max_degrees:
+  - 180.0
+  - 180.0
+  - 180.0
+  - 180.0
+  - 180.0
+  - 180.0
+  joint_min_degrees:
+  - -180.0
+  - -180.0
+  - -180.0
+  - -180.0
+  - -180.0
+  - -180.0
+  mock_initial_positions:
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  mock_mode: 2
+  mock_storage_fail_round: 0
+  mock_storage_seconds: 0.8
+  receive_timeout_ms: 300.0
+  serial_port: /dev/ttyACM0
+  startup_timeout_ms: 3000.0
+  storage_first:
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  storage_second:
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  tx_rate: 20.0
+  use_mock_hardware: false
+/vision_supervisor:
+  pose_config: ''
+  pose_python: ''
+  start_detector: true
+  start_icp: true
+  use_sim_time: false
+  vision_config: /home/jetson/Engineer_27/.cache/startup/2e56e3225e11072d9760cad3674ed83a28c712b3e2213852ce08c627e6b53605/vision_config.yaml
+  yolo_python: ''
+

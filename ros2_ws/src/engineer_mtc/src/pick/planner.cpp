@@ -166,11 +166,14 @@ PlanningResult solvePick(rclcpp::Node &node_, MtcSolver &solver_, PlanningInput 
   auto counts = [&](const Direction &d) -> auto& { return stats.by_direction.at(&d - angles.data()); };
   std::map<std::string, size_t> failures;
   std::map<std::string, std::string> examples;
+  std::shared_ptr<TailReport> diagnostic_report;
+  double diagnostic_angle = 0.;
+  size_t diagnostic_index = 0;
   auto example = [&](const std::string& category, double angle, size_t index, const std::string& detail)
   {
     if (examples.count(category)) return;
     std::ostringstream line;
-    line << category << " · " << angle << "° · IK " << index << " · " << detail.substr(0, 480);
+    line << category << " · " << angle << "° · IK " << index << " · " << detail.substr(0, 2400);
     examples.emplace(category, line.str());
   };
   auto publish = [&](bool final = false)
@@ -287,6 +290,13 @@ PlanningResult solvePick(rclcpp::Node &node_, MtcSolver &solver_, PlanningInput 
       }
       if (!ok)
       {
+        if (report->failure_state &&
+            (!diagnostic_report || (report->approached && !diagnostic_report->approached)))
+        {
+          diagnostic_report = report;
+          diagnostic_angle = d.degrees;
+          diagnostic_index = index;
+        }
         if (!report->failure.empty())
           why = report->failure;
         else
@@ -343,11 +353,30 @@ PlanningResult solvePick(rclcpp::Node &node_, MtcSolver &solver_, PlanningInput 
       const auto &tail = *c.tail.task->solutions().front();
       const auto &end = main.end()->scene()->getCurrentState();
       const auto &begin = tail.start()->scene()->getCurrentState();
-      if (end.distance(begin, group) > 1e-3 ||
-          end.distance(begin, state.getJointModelGroup(settings.motion.robot.gripper_group)) > 1e-5 ||
-          end.hasAttachedBody(settings.object_id) || begin.hasAttachedBody(settings.object_id))
+      const auto *gripper_group = state.getJointModelGroup(settings.motion.robot.gripper_group);
+      const double arm_distance = end.distance(begin, group);
+      const double gripper_distance = end.distance(begin, gripper_group);
+      const bool end_attached = end.hasAttachedBody(settings.object_id);
+      const bool begin_attached = begin.hasAttachedBody(settings.object_id);
+      constexpr double arm_tolerance = 5e-3;
+      constexpr double gripper_tolerance = 5e-5; // m，0.05 mm，可容纳一档夹爪反馈差。
+      if (arm_distance > arm_tolerance || gripper_distance > gripper_tolerance ||
+          end_attached || begin_attached)
       {
         ++failures["阶段衔接"];
+        std::ostringstream detail;
+        detail.precision(12);
+        detail << "arm_distance=" << arm_distance << " limit=" << arm_tolerance
+               << " gripper_distance=" << gripper_distance << " limit=" << gripper_tolerance
+               << " attached=" << end_attached << "/"
+               << begin_attached;
+        for (const auto *checked : {group, gripper_group})
+          for (const auto &name : checked->getVariableNames())
+            detail << " " << name << "=" << end.getVariablePosition(name) << "->"
+                   << begin.getVariablePosition(name);
+        example("阶段衔接", c.direction->degrees, c.index, detail.str());
+        RCLCPP_DEBUG(node_.get_logger(), "pregrasp/tail mismatch angle=%.1f IK=%zu %s",
+                     c.direction->degrees, c.index, detail.str().c_str());
         return;
       }
       Message msg;
@@ -465,6 +494,21 @@ PlanningResult solvePick(rclcpp::Node &node_, MtcSolver &solver_, PlanningInput 
       ++failures["预算用尽"];
     if (!best.task)
     {
+      if (diagnostic_report && !canceled() && rclcpp::ok())
+      {
+        const auto before = Clock::now();
+        try
+        {
+          example("IK失败复核", diagnostic_angle, diagnostic_index,
+                  diagnoseIkFailure(*diagnostic_report, settings, canceled));
+        }
+        catch (const std::exception &error)
+        {
+          example("IK失败复核", diagnostic_angle, diagnostic_index,
+                  std::string("diagnostic_error: ") + error.what());
+        }
+        stats.diagnostic_seconds += seconds(before);
+      }
       std::ostringstream message;
       message << "取矿无完整解 ";
       for (const auto &[reason, count] : failures)

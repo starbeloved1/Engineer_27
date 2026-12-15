@@ -1,0 +1,171 @@
+{
+  "directory": "task_001",
+  "start_ns": 1797333742242751633,
+  "result": "failed",
+  "task_id": 1,
+  "vision_token": 1797333742238421819,
+  "type": "multi_pick",
+  "automatic": true,
+  "execution_mode": "auto",
+  "phase": 6,
+  "stage": 0,
+  "target_id": 1,
+  "pick_index": 1,
+  "message": "取矿无完整解 夹紧或拔离×32 接近×7 跳变×2 extract CartesianPath: min_fraction not met. Achieved: 0.129032258 valid_points=5 next_step=5/31 frame=base_link start_xyz= 0.585809376 -0.157321389  0.569197572 target_xyz= 0.575724512 -0.287961211  0.642214916 last_xyz=0.584508097 -0.17417814 0.578619157 next_xyz= 0.584182785 -0.178392328  0.580974563 next_quat_xyzw=  -0.859803006   0.0642635576 -0.00123596082    0.506564367 target_quat_xyzw=  -0.859803006   0.0642635576 -0.00123596082    0.506564367 traveled_m=0.0193548349 requested_m=0.15 rejected_after_last=0 IK_no_solution_before_validity_callback (internal reason unknown) last_link_1_joint=2.77165067 last_link_2_joint=0.345587744 last_link_3_joint=-2.63345272 last_link_4_joint=-2.82205296 last_link_5_joint=0.943769401 last_link_6_joint=-2.28866123",
+  "sampling_start_ns": 1797333742242751633,
+  "last_active": "planning",
+  "vision": {
+    "frames": 5,
+    "valid_frames": 5,
+    "mean_frame_ms": 328.1466812,
+    "max_frame_ms": 402.489549,
+    "reasons": {
+      "ok": 5
+    },
+    "rois": {
+      "0": {
+        "frames": 5,
+        "accepted": 5,
+        "mean_ms": 139.4043544,
+        "rejected": {}
+      },
+      "1": {
+        "frames": 5,
+        "accepted": 5,
+        "mean_ms": 140.277366,
+        "rejected": {}
+      },
+      "2": {
+        "frames": 5,
+        "accepted": 5,
+        "mean_ms": 196.19225160000002,
+        "rejected": {}
+      },
+      "3": {
+        "frames": 5,
+        "accepted": 5,
+        "mean_ms": 225.9509036,
+        "rejected": {}
+      }
+    }
+  },
+  "vision_layout": {
+    "samples": 5,
+    "valid": true,
+    "observed": [
+      false,
+      true,
+      true,
+      false,
+      true,
+      true
+    ],
+    "observation_count": 4,
+    "radius_mm": 148.80643064552626,
+    "fitting_error_mm": 2.72378893711435
+  },
+  "queue": [
+    {
+      "pick_index": 1,
+      "target_id": 1,
+      "state": 5,
+      "planning_source": 0,
+      "plan_attempt": 1,
+      "cache_hit": false,
+      "candidates": 0,
+      "planning_seconds": 3.425882612,
+      "waiting_seconds": 0.0,
+      "blocking_seconds": 3.426369715,
+      "message": "取矿无完整解 夹紧或拔离×32 接近×7 跳变×2 extract CartesianPath: min_fraction not met. Achieved: 0.129032258 valid_points=5 next_step=5/31 frame=base_link start_xyz= 0.585809376 -0.157321389  0.569197572 target_xyz= 0.575724512 -0.287961211  0.642214916 last_xyz=0.584508097 -0.17417814 0.578619157 next_xyz= 0.584182785 -0.178392328  0.580974563 next_quat_xyzw=  -0.859803006   0.0642635576 -0.00123596082    0.506564367 target_quat_xyzw=  -0.859803006   0.0642635576 -0.00123596082    0.506564367 traveled_m=0.0193548349 requested_m=0.15 rejected_after_last=0 IK_no_solution_before_validity_callback (internal reason unknown) last_link_1_joint=2.77165067 last_link_2_joint=0.345587744 last_link_3_joint=-2.63345272 last_link_4_joint=-2.82205296 last_link_5_joint=0.943769401 last_link_6_joint=-2.28866123",
+      "invalidation_reason": ""
+    },
+    {
+      "pick_index": 2,
+      "target_id": 2,
+      "state": 7,
+      "planning_source": 0,
+      "plan_attempt": 0,
+      "cache_hit": false,
+      "candidates": 0,
+      "planning_seconds": 0.0,
+      "waiting_seconds": 0.0,
+      "blocking_seconds": 0.0,
+      "message": "",
+      "invalidation_reason": ""
+    },
+    {
+      "pick_index": 3,
+      "target_id": 4,
+      "state": 7,
+      "planning_source": 0,
+      "plan_attempt": 0,
+      "cache_hit": false,
+      "candidates": 0,
+      "planning_seconds": 0.0,
+      "waiting_seconds": 0.0,
+      "blocking_seconds": 0.0,
+      "message": "",
+      "invalidation_reason": ""
+    }
+  ],
+  "planning_blocking_seconds": 3.426369715,
+  "background_wait_seconds": 0.0,
+  "background_hits": 0,
+  "background_misses": 0,
+  "replan_count": 0,
+  "replan_reasons": [],
+  "sampling_s": 1.839878387,
+  "planning": {
+    "1_1": {
+      "task_id": 1,
+      "pick_index": 1,
+      "target_id": 1,
+      "directions": 7,
+      "ik_total": 104,
+      "ik_unique": 41,
+      "approach_ok": 32,
+      "extract_ok": 0,
+      "ompl_attempts": 0,
+      "ompl_ok": 0,
+      "candidates": 0,
+      "selected_id": 0,
+      "angle_deg": 0.0,
+      "cost": 0.0,
+      "elapsed": 3.425882612,
+      "ik_seconds": 0.6403193130000002,
+      "tail_seconds": 2.775344522999999,
+      "ompl_seconds": 0.0,
+      "joint_travel_rad": [],
+      "max_step_deg": 0.0,
+      "tcp_distance": 0.0,
+      "tcp_length": 0.0,
+      "detour_ratio": 0.0,
+      "failures": "夹紧或拔离×32 接近×7 跳变×2 ",
+      "joint_names": [],
+      "vision_token": 1797333742238421819,
+      "planning_source": 0,
+      "plan_attempt": 1,
+      "final_report": true,
+      "candidate_details": true,
+      "resource_init_seconds": 2.036260651,
+      "scene_update_seconds": 0.000413659,
+      "snapshot_seconds": 0.004861528,
+      "task_create_seconds": 0.0139712,
+      "task_init_seconds": 0.0027086900000000006,
+      "diagnostic_seconds": 0.004031814000000001,
+      "time_budget": 5.0,
+      "budget_overrun_seconds": 0.0,
+      "search_rounds": 21,
+      "effective_rounds": 0,
+      "stagnation_count": 0,
+      "first_solution_seconds": 0.0,
+      "best_solution_seconds": 0.0,
+      "stop_reason": "exhausted"
+    }
+  },
+  "planning_compute_seconds": 3.425882612,
+  "end_ns": 1797333881483301621,
+  "failure_reason": "取矿无完整解 夹紧或拔离×32 接近×7 跳变×2 extract CartesianPath: min_fraction not met. Achieved: 0.129032258 valid_points=5 next_step=5/31 frame=base_link start_xyz= 0.585809376 -0.157321389  0.569197572 target_xyz= 0.575724512 -0.287961211  0.642214916 last_xyz=0.584508097 -0.17417814 0.578619157 next_xyz= 0.584182785 -0.178392328  0.580974563 next_quat_xyzw=  -0.859803006   0.0642635576 -0.00123596082    0.506564367 target_quat_xyzw=  -0.859803006   0.0642635576 -0.00123596082    0.506564367 traveled_m=0.0193548349 requested_m=0.15 rejected_after_last=0 IK_no_solution_before_validity_callback (internal reason unknown) last_link_1_joint=2.77165067 last_link_2_joint=0.345587744 last_link_3_joint=-2.63345272 last_link_4_joint=-2.82205296 last_link_5_joint=0.943769401 last_link_6_joint=-2.28866123",
+  "failed_target": 1,
+  "failure_stage": "planning"
+}

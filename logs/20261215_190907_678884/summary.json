@@ -1,0 +1,71 @@
+{
+  "tasks": 2,
+  "results": {
+    "failed": 2
+  },
+  "failed_by_stage": {
+    "planning": 2
+  },
+  "mean_sampling_s": 1.645819543,
+  "mean_planning_s": 3.5701824540000002,
+  "mean_candidates": 0.0,
+  "mean_detour_ratio": null,
+  "index": [
+    {
+      "directory": "task_001",
+      "task_id": 1,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "取矿无完整解 夹紧或拔离×40 接近×6 跳变×4 approach absolute jump step=22 link_1_joint rad=2.847598->-0.285597 degrees=179.518874 ratio=21.384359"
+    },
+    {
+      "directory": "task_002",
+      "task_id": 2,
+      "type": "multi_pick",
+      "result": "failed",
+      "failure_reason": "取矿无完整解 夹紧或拔离×33 接近×7 跳变×2 extract CartesianPath: min_fraction not met. Achieved: 0.096774"
+    }
+  ],
+  "dropped_events": 0,
+  "vision": {
+    "detection_samples": 1064,
+    "with_boxes": 1064,
+    "max_boxes": 5,
+    "icp": {
+      "frames": 10,
+      "valid_frames": 10,
+      "mean_frame_ms": 281.648218,
+      "max_frame_ms": 432.084335,
+      "reasons": {
+        "ok": 10
+      },
+      "rois": {
+        "0": {
+          "frames": 10,
+          "accepted": 10,
+          "mean_ms": 153.6182406,
+          "rejected": {}
+        },
+        "1": {
+          "frames": 10,
+          "accepted": 10,
+          "mean_ms": 152.1151933,
+          "rejected": {}
+        },
+        "2": {
+          "frames": 10,
+          "accepted": 10,
+          "mean_ms": 163.25957630000002,
+          "rejected": {}
+        },
+        "3": {
+          "frames": 10,
+          "accepted": 10,
+          "mean_ms": 155.9921454,
+          "rejected": {}
+        }
+      }
+    }
+  },
+  "captures": []
+}

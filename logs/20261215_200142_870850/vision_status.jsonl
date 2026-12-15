@@ -1,0 +1,4 @@
+{"received_ns":1797336105204252662,"data":{"mode":0,"state":0,"message":"等待启动常开取矿视觉"}}
+{"received_ns":1797336105209741871,"data":{"mode":2,"state":1,"message":"视觉启动中"}}
+{"received_ns":1797336114472967457,"data":{"mode":2,"state":2,"message":"YOLO 输入就绪"}}
+{"received_ns":1797336136795608837,"data":{"mode":2,"state":2,"message":"YOLO 输入就绪"}}
