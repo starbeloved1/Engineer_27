@@ -169,7 +169,7 @@ ROI 日志中的 `rmse` 为内点均方根误差，`capped` 为截断误差，�
 
 ## 手动与自动三矿
 
-包内 YAML 和 `config/1.json` 默认开启多矿、使用模拟硬件。单矿调试使用 [single_pick_step.json](config/single_pick_step.json)。mode 2 下，复用现有 RViz 按钮和执行参数。mode 3 仍执行兑矿抓柱。真机与模拟串口统一使用 [V0.2 通信协议](ros2_ws/src/serial_driver/通信协议.md)，不兼容旧版。所有模式固定上位机发送 18 字节、接收 32 字节。MCU 需同步升级，单矿和兑矿的新字段填 0。多矿前两次拔离后以 1、2 轮次握手，双方清零后再接管。真实 MCU 尚未验证。
+包内 YAML 默认单矿，`config/1.json` 开启多矿，两者均使用模拟硬件。单矿调试使用 [single_pick_step.json](config/single_pick_step.json)。mode 2 下，复用现有 RViz 按钮和执行参数。mode 3 仍执行兑矿抓柱。真机与模拟串口统一使用 [V0.3 通信协议](ros2_ws/src/serial_driver/通信协议.md)，不兼容旧版。所有模式固定上位机发送 18 字节、接收 33 字节。多矿自动模式下，可用反馈帧偏移 30 处的 START 上升沿启动任务。MCU 需同步升级，单矿和兑矿的新字段填 0。多矿前两次拔离后以 1、2 轮次握手，双方清零后再接管。真实 MCU 尚未验证。
 
 | execution.automatic | execution.mode | RViz 操作 |
 |---|---|---|

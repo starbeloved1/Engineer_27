@@ -19,6 +19,29 @@ Settings readSettings(rclcpp::Node &node, const RobotSettings &robot, const std:
 /// 输入配置在节点启动时读取，用于订阅、连续取样和空闲预览。
 TargetSettings readTargetSettings(rclcpp::Node &node);
 
+using Diagnostics = engineer_msg::msg::PickDiagnostics;
+using Scene = moveit_msgs::msg::PlanningScene;
+struct PlanningInput
+{
+  Settings settings;
+  std::shared_ptr<const Scene> scene;
+  moveit_msgs::msg::CollisionObject energy;
+  sensor_msgs::msg::JointState joints;
+  Diagnostics stats;
+};
+struct PlanningResult
+{
+  ExecutionPlan plan;
+  GraspTargets targets;
+};
+PlanningResult solvePick(rclcpp::Node &node, MtcSolver &solver, PlanningInput input,
+                         std::function<bool()> canceled,
+                         std::function<void(const Diagnostics &)> report);
+PlanningInput capture(rclcpp::Node &node, MtcRuntime &runtime, TargetProcessor &target,
+                      const geometry_msgs::msg::PoseStamped &pose);
+ExecutionPlan adopt(MtcRuntime &runtime, MtcFeedback &feedback, PlanningResult result,
+                    const builtin_interfaces::msg::Time &stamp);
+
 class PickPlanner
 {
 public:
@@ -27,7 +50,7 @@ public:
       : node_(node), runtime_(runtime), feedback_(feedback), target_(target), solver_(solver)
   {
   }
-  ExecutionPlan plan(bool manual, const geometry_msgs::msg::PoseStamped *fixed = nullptr);
+  ExecutionPlan plan(bool manual);
 
 private:
   rclcpp::Node &node_;

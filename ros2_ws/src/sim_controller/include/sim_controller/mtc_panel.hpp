@@ -1,4 +1,7 @@
 #pragma once
+#include <engineer_msg/msg/pick_queue_status.hpp>
+class QComboBox;
+class QCheckBox;
 #include <engineer_msg/msg/icp_diagnostics.hpp>
 #include <engineer_msg/msg/pick_diagnostics.hpp>
 
@@ -75,7 +78,14 @@ private:
   void showVision();
   using Diagnostics = engineer_msg::msg::PickDiagnostics;
   rclcpp::Subscription<Diagnostics>::SharedPtr diagnostics_subscription_;
-  Diagnostics::ConstSharedPtr diagnostics_;
+  using Queue = engineer_msg::msg::PickQueueStatus;
+  rclcpp::Subscription<Queue>::SharedPtr queue_subscription_;
+  Queue::ConstSharedPtr queue_;
+  std::array<Diagnostics::ConstSharedPtr, 4> reports_;
+  QLabel *progress_;
+  QComboBox *selection_;
+  QCheckBox *details_;
+  void showQueue();
   void showDiagnostics();
   QTimer *timer_;
   rclcpp::Node::SharedPtr node_;

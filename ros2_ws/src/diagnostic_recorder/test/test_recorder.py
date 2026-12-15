@@ -75,3 +75,30 @@ def test_shared_writer(tmp_path):
         finally:
             if child.poll() is None:
                 child.terminate()
+
+
+def test_planning_attempts_and_queue(tmp_path):
+    batch = Batch(tmp_path, dict(max_storage_mb=500))
+    plan = dict(vision_token=123, pick_index=2, target_id=2, task_id=1, elapsed=1.,
+                candidates=1, selected_id=1, joint_names=[], tcp_distance=0., plan_attempt=1)
+    batch.record('planning', dict(plan, paths=[], final_report=False), 1)
+    batch.record('status', status(123, 1), 2)
+    folder = tmp_path/'latest/task_001'
+    assert not list(folder.glob('candidates*'))
+    batch.record('planning', dict(plan, paths=[dict(id=1)], final_report=True), 3)
+    batch.record('planning', dict(plan, paths=[], final_report=True, elapsed=2.,
+                                  plan_attempt=2, candidate_details=False), 4)
+    batch.record('status', status(123, 5), 5)
+    slot = dict(pick_index=2, planning_source=2, waiting_seconds=.1, blocking_seconds=2.1,
+                state=4, invalidation_reason='start mismatch', cache_hit=False)
+    batch.record('queue', dict(vision_token=123, current_pick=2, plans=[slot]), 6)
+    batch.finish(0)
+    task = load(folder/'summary.json')
+    assert set(task['planning']) == {'2_1', '2_2'}
+    assert task['planning_compute_seconds'] == 3.
+    assert task['planning_blocking_seconds'] == 2.1
+    assert task['background_wait_seconds'] == .1
+    assert task['background_misses'] == task['replan_count'] == 1
+    assert task['replan_reasons'] == ['start mismatch']
+    assert load(folder/'candidates_2_1.json')['paths'][0]['selected']
+    assert not (folder/'candidates_2_2.json').exists()

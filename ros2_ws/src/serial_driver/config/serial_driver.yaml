@@ -16,6 +16,7 @@ mock_initial_positions: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] # 六轴 rad + 夹�
 
 # 模拟 MCU 从拔离位插值到存矿结束关节角，夹爪最终打开。仅用于控制交接测试。
 mock_storage_seconds: 0.8
-mock_storage_first: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-mock_storage_second: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+# MTC 与模拟 MCU 共用两次存矿返回位（六轴 rad）。真机由下位机负责回位。
+storage_first: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+storage_second: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 mock_storage_fail_round: 0 # 0 正常，1/2 对应轮次失败

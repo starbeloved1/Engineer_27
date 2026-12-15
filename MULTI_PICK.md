@@ -2,7 +2,26 @@
 
 适用场景为 D435 实拍、模拟关节和模拟存矿，无下位机。先读懂一次「规划」，再用同一套配置做现场实验。想直接开机可以跳到[现场操作](#现场操作)。
 
-**一次任务只看一次矿架，保存六个位姿，按顺序规划三次。** 每次规划都要把当前矿从预抓取算到拔离。前两次拔离后，模拟下位机负责存矿。只有收到存完反馈，MTC 才拿最新关节状态去算下一颗。第三次拔离就结束。
+**一次任务只看一次矿架，保存六个位姿，按顺序规划三次。** 每次规划都要把当前矿从预抓取算到拔离。前两次拔离后，模拟下位机负责存矿。首矿开始执行时，MTC 在后台按两次存矿的约定返回位依次规划后两矿。收到存完反馈并交还控制权后，MTC 核对现场再接管对应轨迹。第三次拔离就结束。
+
+### 首矿和后两矿分别在什么时候计算
+
+1. 首矿使用采样结束后读取的实际关节和场景。模型、碰撞几何与规划管线在节点启动时初始化。只点「规划」时，后两矿保持待规划。
+2. 首次「执行」或自动进入执行时，[PlanQueue](ros2_ws/src/engineer_mtc/src/multi_pick/plan_queue.cpp) 启动一个后台线程。每颗矿使用独立场景，复用同一份六矿布局与场景基线。后台不改变活动矿、任务阶段、轨迹预览或串口指令。手动等待下一阶段时可继续计算。
+3. 存矿交接后先检查轮次、控制权、新鲜关节、附着物与碰撞场景。起点按关节名比较，六轴偏差阈值 0.1 rad，预测夹爪张开。通过就取缓存，仍在规划则等待原尝试。偏差或场景变化会作废该矿及后续缓存，当前矿按实测状态重算一次。执行仍做原有起点检查。
+4. 后台提前无解时，当前矿仍可正常取完、存完。在交接到失败矿时结束本轮，不跳矿。取消会停止预规划并清空缓存。`pick.background_planning=false` 可改回存完后再规划。
+
+### 模拟下位机启动
+
+使用 `config/multi_pick.json`，确认模拟硬件 mode 2、多矿、自动和视觉就绪。可以点 RViz「启动」，也可以在相同 ROS 域依次发送以下模拟电平。第三条命令让电平回到 0，方便下次触发。
+
+```bash
+ros2 topic pub --once /serial_driver/mock_start std_msgs/msg/UInt8 '{data: 0}'
+ros2 topic pub --once /serial_driver/mock_start std_msgs/msg/UInt8 '{data: 1}'
+ros2 topic pub --once /serial_driver/mock_start std_msgs/msg/UInt8 '{data: 0}'
+```
+
+真机从 V0.3 串口反馈帧读取 START。Foxglove 中查看 `/serial_driver/status` 的 `start` 电平和 `start_sequence` 上升沿计数。计数增加表示驱动收到了触发，是否受理看 RViz 任务号。持续发 1、忙时触发、切换模式均不会补启动。手动、单矿和兑矿仍用原有入口。
 
 ## 跟着一次「规划」读代码
 
@@ -93,9 +112,10 @@
 - `execution.target_wait_timeout=5.0` 秒覆盖锁框和连续五帧采样，现场对照配置 `config/1.json` 保留 10 秒。YOLO 就绪时效 1 秒，ICP 输入与 MTC 最新目标时效各 2 秒，单矿五帧历史窗口 5 秒。
 - `robot.tip_to_tcp_xyz=[0.12,0,0]` 是末端到工具中心的固定偏移。`pick.pregrasp_distance=0.12` 是沿 TCP +X 前进前预留的距离。两个 12 cm 含义不同。`pick.extraction_distance=0.15` 沿矿的 −Z 拔离，`pick.cartesian_step=0.005` 是直线插值步长。
 - 多矿扫描车辆侧 `approach_half_angle_deg=30`、`approach_step_deg=10` 共七个角度，单矿只用 0°。打开 [grasp_candidates.cpp](ros2_ws/src/engineer_mtc/src/pick/grasp_candidates.cpp) 查看姿态生成、关节构型去重和绕行统计。
-- `max_ik_solutions=20` 为每方向搜索上限。每个有效构型尝试 `paths_per_ik=2` 条独立路径，每次 OMPL 的 `planning_attempts=10`、`planning_time=5` 秒。完整解上限 `max_pick_candidates=20`，单颗规划总预算 `planning_total_timeout=10` 秒。到时有完整解就选优，否则失败。
+- `max_ik_solutions=20` 为每方向搜索上限。每个有效构型尝试 `paths_per_ik=2` 条独立路径，每次 OMPL 的 `planning_attempts=10`、`planning_time=5` 秒。完整解上限 `max_pick_candidates=20`，多矿首矿 `first_pick_timeout=5` 秒，后两矿与单矿共用 `planning_total_timeout=7` 秒，每颗独立计时。单次 OMPL 最多使用剩余预算。到时有完整解就选优，否则失败。
+- `first_pick_early_stop=true` 只作用于多矿首矿。`min_pick_candidates=8` 后，若连续 `stagnation_rounds=2` 个有效轮次的最低代价相对上一次明显改善的代价降幅均不足 `min_cost_improvement=0.02`，提前返回。只计新增完整候选的轮次。预算和候选上限独立生效。
 - `jump_threshold=4.0` 比较相邻关节状态距离与平均步长。`max_joint_step_deg=10` 检查每个原始 IK 步长，两者都在时间参数化之前判定。保持现有取矿碰撞豁免，基准 ACM 接触样例在规划诊断中可见，真实机械干涉仍需另外验证。
-- `pick.storage_timeout=10.0` 秒包括交还控制。[serial_driver.yaml](ros2_ws/src/serial_driver/config/serial_driver.yaml) 的 `mock_storage_seconds=0.8`、`mock_storage_fail_round=0` 表示模拟正常存矿。默认 `mock_storage_first` 和 `mock_storage_second` 都回六轴零位，改变它们会改变下一颗的规划起点。
+- `pick.storage_timeout=10.0` 秒包括交还控制。[serial_driver.yaml](ros2_ws/src/serial_driver/config/serial_driver.yaml) 的 `mock_storage_seconds=0.8`、`mock_storage_fail_round=0` 表示模拟正常存矿。`storage_first` 和 `storage_second` 按 link_1_joint 到 link_6_joint 排列，单位 rad，默认全零。模拟硬件与 MTC 共用这两个返回位，兼容旧 mock_ 前缀。真实回位由下位机负责。
 
 ## 现场操作
 
@@ -135,7 +155,7 @@ ros2 topic echo /vision/icp/object_poses/layout
 
 ### 第一轮只看实拍
 
-Foxglove 连接 `ws://127.0.0.1:8765`，远程换为视觉机 IP。先订阅图像，再观察几秒。取矿任务状态看 RViz，默认桥接列表未包含 MTC 全部话题。 **空闲时只看实时框。** 提前订阅点云，再点规划。五帧采完立即解锁并清空点云显示，RViz 仍保留本轮诊断。需要回放点云时请录制话题。
+Foxglove 连接 `ws://127.0.0.1:8765`，远程换为视觉机 IP。可自行用 `/serial_driver/status` 和 `/joint_states` 配置下位机反馈和关节面板。先订阅图像，再观察几秒。取矿任务状态看 RViz，默认桥接列表未包含 MTC 全部话题。 **空闲时只看实时框。** 提前订阅点云，再点规划。五帧采完立即解锁并清空点云显示，RViz 仍保留本轮诊断。需要回放点云时请录制话题。
 
 | 看什么 | 话题 | 怎么判断 |
 |---|---|---|
@@ -151,7 +171,7 @@ RViz「MTC 控制」点 **规划 → 等待规划就绪 → 重播规划（仅�
 「MTC 控制」下方两个页签可以滚动，采样时显示「视觉诊断」，收到当前矿位第一份规划诊断后切到「规划诊断」。随时可以切回视觉页。更换任务清空旧结果，同一轮切换矿位保留视觉快照。
 
 - **视觉诊断** 使用 [IcpDiagnostics](ros2_ws/src/engineer_msg/msg/IcpDiagnostics.msg)，话题为 `/vision/icp/object_poses/diagnostics`。按 TaskStatus.vision_token 匹配锁框代次。采样进度、半径、残差和实测矿位属于多矿布局，单矿采样进度看面板上方任务状态。框号对应检测数组，与六矿编号分开。表中点数为体素下采样后数量，误差为 RMSE。下滚看原始点数、滤波、初值、迭代、耗时及异常。整帧时间不能用各框耗时相加。无点云输入时没有新帧，先看任务状态和锁框提示。
-- **规划诊断** 使用 [PickDiagnostics](ros2_ws/src/engineer_msg/msg/PickDiagnostics.msg)，话题为 `/engineer_mtc/pick_diagnostics`。按 task_id 和 pick_index 匹配。先看唯一 IK、接近、拔离、OMPL 和完整候选数，再看选中角度、代价、关节行程与绕行。预抓取各关节累计行程由弧度转为度显示。绕行系数为预抓取 TCP 路长除以直线距离，直距近零显示破折号。底部保留部分失败类别的首个样例及基础碰撞矩阵接触样例。基础接触仅供排查，不能据此判定轨迹被拒绝。
+- **规划诊断** 使用 [PickDiagnostics](ros2_ws/src/engineer_msg/msg/PickDiagnostics.msg)，话题为 `/engineer_mtc/pick_diagnostics`。按 task_id、vision_token、pick_index 和 plan_attempt 匹配。多矿上方三行来自 `/engineer_mtc/pick_queue_status`，显示矿位、前后台状态、候选数和耗时。下拉框可跟随当前矿或固定查看一颗。后台结果不切换当前预览。勾选「展开规划详情」看各阶段和关节数据。先看唯一 IK、接近、拔离、OMPL 和完整候选数，再看选中角度、代价、关节行程与绕行。预抓取各关节累计行程由弧度转为度显示。绕行系数为预抓取 TCP 路长除以直线距离，直距近零显示破折号。底部保留部分失败类别的首个样例及基础碰撞矩阵接触样例。基础接触仅供排查，不能据此判定轨迹被拒绝。
 - 两个诊断话题都保留最近一条，独立于日志开关。跨机调试时两端同步构建消息、节点和面板，重启对应进程。
 
 ### 第三轮分步走完
@@ -160,8 +180,8 @@ RViz「MTC 控制」点 **规划 → 等待规划就绪 → 重播规划（仅�
 
 | 当前矿 | 规划就绪点「执行」 | 等待下一阶段点「下一阶段」 | 再点「下一阶段」后 |
 |---|---|---|---|
-| 1 右上 | 去预抓取 | 前进夹紧、附着 | 拔离，自动模拟存矿，自动规划 2，停在规划就绪 |
-| 2 右下 | 去预抓取 | 前进夹紧、附着 | 拔离，自动模拟存矿，自动规划 4，停在规划就绪 |
+| 1 右上 | 去预抓取 | 前进夹紧、附着 | 拔离，自动模拟存矿，校验并接管 2，停在规划就绪 |
+| 2 右下 | 去预抓取 | 前进夹紧、附着 | 拔离，自动模拟存矿，校验并接管 4，停在规划就绪 |
 | 4 左下 | 去预抓取 | 前进夹紧、附着 | 拔离，任务成功，保持附着 |
 
 整轮共一次「规划」、三次「执行」、六次「下一阶段」。不用点「持矿存车规划」。失败或取消结束本轮，保留现场状态。第三颗结束或中途已附着时，想从初始状态重测，最简单是 Ctrl+C 退出 A 再重新启动 A。保持视觉配置不变时 B 可继续运行。
@@ -202,7 +222,9 @@ python3 tools/internal/tests/multi_pick_smoke.py multi_step
 python3 tools/internal/tests/multi_pick_smoke.py multi_budget
 ```
 
-- `cloud` 在本次合成四框测试中，三次规划各得到 20 个完整候选，选中 +30°、−20°、+30°。实际 IK 种子和 OMPL 搜索有随机性，角度与耗时会变化。
+- `cloud` 用合成四框跑完三矿，并验证两次后台命中。2026-12-15 本机一轮首矿约 0.51 s，三次规划计算合计约 1.54 s，前台规划和取用合计约 0.52 s。未计入视觉采样、节点启动、执行和存矿时间。实车需单独测量。
+- `serial` 关闭后台规划，`nonzero` 测试非零返回位，`replan` 让模拟反馈偏离预测，`scene_change` 在规划后增加场景物体。后两项都要求第二矿重算并重新预规划第三矿。
+- `forecast_fail2`、`forecast_fail3` 注入对应矿位不可达，验证完成前面各次存矿才终止。`background_cancel` 和 `multi_pause_cancel` 分别检查后台求解和手动暂停时的取消。`brief` 检查关掉候选明细后保留选中解轨迹指标。
 - `multi_budget` 把预算缩短到 2.5 秒并扩大候选上限，用于验证到时能从已有完整候选中选优。预算按求解边界检查，进程调度和正在返回的求解调用会产生少量额外时间。
 - `place` 用正式槽位单独测试持矿存车。已观察到候选超出串口 ±180° 导致规划失败。`place_fixture` 用近端测试槽、不同入槽和退爪距离以及扩大的存矿任务搜索上限，验证过放置和回位。两者都与多矿流程中的下位机存矿握手分开。
 - 三框合成点云测试可在上述终端运行 `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONNOUSERSITE=1 python3 -m pytest -s tools/internal/tests/test_icp_frames.py`。本机 1、2、3 个工作线程得到相同半径和拟合误差。现场固定机位，每种线程数各测至少十次，记录五帧总耗时、失败次数、首帧与复用帧耗时。重点看 `attempts`、`iter`、`frame_ms` 和布局重置原因。建议用 `log_every_n=1` 短时采样，再恢复默认值。
@@ -210,6 +232,8 @@ python3 tools/internal/tests/multi_pick_smoke.py multi_budget
 ## 自动诊断记录
 
 同步代码后运行 `./build.sh` 并重启进程。沿用原来的 `./run.sh`，不需额外启动记录器。同工作区、同 ROS 域的视觉与 MTC 共享一个记录进程，先启动任意一端都可以，最后一个参与的启动器退出后结束批次。不同机器各自写本地目录。只开视觉时每秒约两次记录 YOLO 检测框，锁框后才有 ICP，独立采集按 token 存入 `capture_token_*`。没有 TaskStatus 时不会生成虚构任务。
+
+任务摘要里，`planning_compute_seconds` 累计每次尝试的耗时，包括后台和已失效的尝试。`planning_blocking_seconds` 统计前台规划与交接取用结果的时间。两者有重叠，不能直接相加。再看 `background_hits`、`background_misses`、`background_wait_seconds`、`replan_count` 和 `replan_reasons`。初始化耗时只发生在节点启动时，task_create、task_init 和诊断耗时与阶段耗时重叠。
 
 从 `logs/latest/summary.json` 开始复盘。先看任务数、各结果数量、失败阶段、视觉性能、候选均值和 dropped_events。任务索引中的目录名按接收顺序递增，不等同于 MTC 的 task_id。失败阶段来自终态之前最近一次任务状态，只说明在哪个阶段退出，具体原因要结合消息核对。未收到终态就结束记录的任务标为 interrupted。记录器异常断电时最后的摘要可能滞后，优先核对 JSONL 末尾。
 
@@ -220,8 +244,9 @@ python3 tools/internal/tests/multi_pick_smoke.py multi_budget
 | warnings.jsonl、detections.jsonl | 批次内相关 ROS 节点 WARN 及以上消息、降频的检测框。按 received_ns 对齐事件 |
 | task_*/summary.json、status.jsonl | 任务摘要、阶段切换与采样进度，包含原始 task_id 和 vision_token |
 | task_*/icp.jsonl、layout.jsonl、poses.jsonl | 每帧点数、配准、耗时、验收原因、布局和实测标记，单矿或兑矿按实际收到的位姿记录 |
-| task_*/planning.jsonl | 每次规划诊断更新。by_direction 逐角度统计搜索和各阶段通过数量，同一 pick_index 的计数是累计值，分析时取末条 |
-| task_*/candidates_N.json | 第 N 次取矿的完整候选快照，单矿 N 为 0。用 target_id 对照真实矿位。selected 标记当前最低代价候选，最终执行状态看 status。预抓取关节累计行程单位 rad，TCP 长度单位 m，最大直线段步长单位度 |
+| task_*/planning.jsonl | 每次规划诊断更新。by_direction 逐角度统计搜索和各阶段通过数量，同一 pick_index 和 plan_attempt 的计数是累计值，优先取 final_report。planning_source 为 0 前台、1 后台、2 重算 |
+| task_*/queue.jsonl | 三矿队列状态、交接等待、命中与失效原因。按任务和视觉 token 与前台状态对齐 |
+| task_*/candidates_N_A.json | 第 N 次取矿、第 A 次规划尝试的终态候选。旧记录为 candidates_N.json。关闭 pick.record_candidate_details 后仅保留选中解指标和统计。单矿 N 为 0。用 target_id 对照真实矿位。selected 标记当前最低代价候选，最终执行状态看 status。预抓取关节累计行程单位 rad，TCP 长度单位 m，最大直线段步长单位度 |
 | task_*/hardware.jsonl、storage.jsonl、joints.jsonl | 硬件状态变化、存矿请求和执行或等待存矿期间约 10 Hz 的关节状态。按 name 对齐，不能假设数组顺序与规划组相同。模拟反馈不代表实际关节运动 |
 
 只在收到相应数据时创建明细文件。JSONL 每行包含 received_ns（本机接收时间，Unix 纳秒）和 data（消息内容），非有限浮点数写成 null。YOLO 框号在同一轮锁框内使用，不能当成布局矿位跨任务比较。默认不保存原始图像、点云、完整轨迹点。文件写入独立于 ROS 控制回调，队列满时丢失的事件在 dropped_events 中计数。

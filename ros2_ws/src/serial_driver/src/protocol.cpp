@@ -72,6 +72,8 @@ RxFrame encodeFeedback(const Feedback &feedback)
 {
   if (feedback.store_done > kMaxRound)
     throw std::invalid_argument("非法 STORE_DONE");
+  if (feedback.start > 1)
+    throw std::invalid_argument("非法 START");
   RxFrame frame{};
   frame[0] = 0x55; frame[1] = 0xaa;
   for (size_t i = 0; i < kArmJoints; ++i)
@@ -91,6 +93,7 @@ RxFrame encodeFeedback(const Feedback &feedback)
   frame[27] = feedback.grip_state;
   frame[28] = feedback.mode;
   frame[29] = feedback.store_done;
+  frame[30] = feedback.start;
   frame[frame.size() - 2] = checksum(frame.data() + 2, frame.size() - 4);
   frame[frame.size() - 1] = 0x0d;
   return frame;
@@ -102,7 +105,8 @@ bool decodeFeedback(const uint8_t *frame, size_t size, Feedback &feedback)
       checksum(frame + 2, size - 4) != frame[size - 2] || (frame[27] & 0xf8)) return false;
   Feedback result;
   result.store_done = frame[29];
-  if (result.store_done > kMaxRound) return false;
+  result.start = frame[30];
+  if (result.store_done > kMaxRound || result.start > 1) return false;
   for (size_t i = 0; i < kArmJoints; ++i)
   {
     const int raw = readSigned(frame + 2 + 2*i);

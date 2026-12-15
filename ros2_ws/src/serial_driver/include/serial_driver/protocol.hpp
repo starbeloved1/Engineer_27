@@ -13,7 +13,7 @@ inline constexpr bool isAutomaticMode(uint8_t mode)
 constexpr size_t kArmJoints = 6;
 constexpr size_t kJoints = 7;
 constexpr size_t kTxSize = 18;
-constexpr size_t kRxSize = 32;
+constexpr size_t kRxSize = 33;
 constexpr uint8_t kMaxRound = 2;
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kAngleUnit = kPi / 18000.0;
@@ -24,7 +24,7 @@ using RxFrame = std::array<uint8_t, kRxSize>;
 struct Feedback
 {
   JointValues position{}, velocity{};
-  uint8_t grip = 0, grip_state = 0, mode = 0, store_done = 0;
+  uint8_t grip = 0, grip_state = 0, mode = 0, store_done = 0, start = 0;
 };
 uint8_t checksum(const uint8_t *data, size_t size);
 TxFrame encodeCommand(const JointValues &position, uint8_t pick_done = 0);

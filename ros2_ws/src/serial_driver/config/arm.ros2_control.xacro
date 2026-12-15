@@ -26,8 +26,8 @@
       <param name="mock_mode">${hardware['mock_mode']}</param>
       <param name="mock_storage_seconds">${hardware.get('mock_storage_seconds', 0.8)}</param>
       <param name="mock_storage_fail_round">${hardware.get('mock_storage_fail_round', 0)}</param>
-      <param name="mock_storage_first">${hardware.get('mock_storage_first', [0,0,0,0,0,0])}</param>
-      <param name="mock_storage_second">${hardware.get('mock_storage_second', [0,0,0,0,0,0])}</param>
+      <param name="mock_storage_first">${hardware.get('storage_first', hardware.get('mock_storage_first', [0,0,0,0,0,0]))}</param>
+      <param name="mock_storage_second">${hardware.get('storage_second', hardware.get('mock_storage_second', [0,0,0,0,0,0]))}</param>
     </hardware>
     <xacro:arm_joint index="${0}"/><xacro:arm_joint index="${1}"/>
     <xacro:arm_joint index="${2}"/><xacro:arm_joint index="${3}"/>

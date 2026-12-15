@@ -18,6 +18,8 @@ public:
   void begin(Layout::ConstSharedPtr layout);
   void reset() { layout_.reset(); }
   bool active() const { return static_cast<bool>(layout_); }
+  size_t index() const { return index_; }
+  const auto &order() const { return order_; }
   bool last() const { return index_ + 1 == order_.size(); }
   geometry_msgs::msg::PoseStamped currentTarget();
   void storeAndAdvance();

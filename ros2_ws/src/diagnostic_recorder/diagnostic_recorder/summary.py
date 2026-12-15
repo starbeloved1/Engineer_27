@@ -37,8 +37,27 @@ def update(summary, kind, data, stamp):
             fitting_error_mm=data['fitting_error']*1000)
     elif kind == 'planning':
         rows = summary.setdefault('planning', {})
-        rows[str(data['pick_index'])] = {k: v for k, v in data.items()
-                                        if k not in ('paths', 'examples', 'header', 'by_direction')}
+        attempt = data.get('plan_attempt', 0)
+        key = str(data['pick_index']) + (f'_{attempt}' if attempt else '')
+        rows[key] = {k: v for k, v in data.items()
+                     if k not in ('paths', 'examples', 'header', 'by_direction')}
+        total = sum(row['elapsed'] for row in rows.values())
+        summary['planning_compute_seconds'] = total
+        if 'queue' not in summary:
+            summary['planning_blocking_seconds'] = total
+    elif kind == 'queue':
+        plans = data['plans']
+        summary['queue'] = plans
+        retried = [p for p in plans if p['planning_source'] == 2]
+        summary.update(
+            planning_blocking_seconds=sum(p['blocking_seconds'] for p in plans),
+            background_wait_seconds=sum(p['waiting_seconds'] for p in plans),
+            background_hits=sum(p['cache_hit'] for p in plans),
+            background_misses=sum(p['planning_source'] == 2 or (
+                p['planning_source'] == 1 and p['state'] == 5 and
+                p['pick_index'] <= data['current_pick']) for p in plans),
+            replan_count=len(retried),
+            replan_reasons=[p['invalidation_reason'] for p in retried])
 
 
 def aggregate(tasks):

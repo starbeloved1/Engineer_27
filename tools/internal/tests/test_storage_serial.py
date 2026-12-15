@@ -1,4 +1,4 @@
-"""Exercise the V0.2 handoff through a private PTY, never a physical port."""
+"""Exercise the V0.3 handoff through a private PTY, never a physical port."""
 import os
 from pathlib import Path
 import pty
@@ -35,14 +35,14 @@ def test_serial_handoff(tmp_path):
                              'hardware_config:='+str(path)], start_new_session=True)
     buf = bytearray()
     commands = []
-    ack = 0
+    ack = trigger = 0
     length = 18
 
     def wait(check, timeout=4):
         deadline = time.monotonic() + timeout
         while not check():
             assert time.monotonic() < deadline and proc.poll() is None, (commands[-10:], states[-1:])
-            payload = bytes(24) + bytes([0, 1, 2]) + bytes([ack])
+            payload = bytes(24) + bytes([0, 1, 2, ack, trigger])
             os.write(master, bytes([85, 170]) + payload + bytes([sum(payload) & 255, 13]))
             rclpy.spin_once(node, timeout_sec=.008)
             time.sleep(.008)
@@ -59,6 +59,17 @@ def test_serial_handoff(tmp_path):
     try:
         wait(lambda: states and states[-1].tx_enabled and commands, 20)
         assert commands[-1] == 0
+        # One short pulse in a single read must survive status downsampling.
+        def frame(level):
+            payload = bytes(24) + bytes([0, 1, 2, 0, level])
+            return bytes([85, 170]) + payload + bytes([sum(payload) & 255, 13])
+        os.write(master, frame(1) + frame(0))
+        wait(lambda: states[-1].start_sequence == 1 and not states[-1].start)
+        trigger = 1
+        wait(lambda: states[-1].start == 1)
+        trigger = 0
+        wait(lambda: states[-1].start == 0)
+        assert states[-1].start_sequence == 2
         wait(lambda: requests.get_subscription_count())
         for index in (1, 2):
             req = StorageRequest(task_id=123, session=456, round=index)

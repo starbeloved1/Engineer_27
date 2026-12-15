@@ -73,7 +73,7 @@ private:
   Feedback feedback_;
   Feedback mock_feedback_;
   uint64_t epoch_ = 0, read_epoch_ = 0, target_epoch_ = 0, rx_frames_ = 0, tx_frames_ = 0;
-  uint64_t rejected_frames_ = 0;
+  uint64_t rejected_frames_ = 0, start_sequence_ = 0;
   Clock::time_point last_rx_{};
   Clock::time_point last_mock_tx_{};
   builtin_interfaces::msg::Time feedback_stamp_;
@@ -86,6 +86,6 @@ private:
   rclcpp::Node::SharedPtr node_;
   rclcpp::Publisher<engineer_msg::msg::HardwareStatus>::SharedPtr status_pub_;
   rclcpp::Publisher<std_msgs::msg::UInt8>::SharedPtr mode_pub_;
-  rclcpp::Subscription<std_msgs::msg::UInt8>::SharedPtr mock_sub_;
+  rclcpp::Subscription<std_msgs::msg::UInt8>::SharedPtr mock_sub_, mock_start_sub_;
 };
 } // namespace serial_driver

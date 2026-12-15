@@ -95,6 +95,14 @@ Callback EngineerHardware::on_init(const hardware_interface::HardwareInfo &info)
       mock_sub_ = node_->create_subscription<std_msgs::msg::UInt8>(
           "/serial_driver/mock_mode", rclcpp::QoS(1).reliable(),
           [this](std_msgs::msg::UInt8::ConstSharedPtr m) { mock_mode_ = m->data; });
+      mock_start_sub_ = node_->create_subscription<std_msgs::msg::UInt8>(
+          "/serial_driver/mock_start", 10, [this](std_msgs::msg::UInt8::ConstSharedPtr m) {
+            if (m->data > 1) return;
+            std::lock_guard<std::mutex> lock(mutex_);
+            mock_feedback_.start = m->data;
+            const auto frame = encodeFeedback(mock_feedback_);
+            receiveBytesLocked(frame.data(), frame.size());
+          });
     }
     return Callback::SUCCESS;
   }
@@ -215,7 +223,7 @@ Callback EngineerHardware::on_configure(const rclcpp_lifecycle::State &)
       active_ = received_ = faulted_ = require_stop_ = false;
       claimed_ = 0;
       error_.clear(); parser_.clear();
-      rx_frames_ = tx_frames_ = rejected_frames_ = 0;
+      rx_frames_ = tx_frames_ = rejected_frames_ = start_sequence_ = 0;
       feedback_stamp_ = builtin_interfaces::msg::Time();
       feedback_ = Feedback();
       feedback_.position = initial_;
@@ -242,7 +250,7 @@ Callback EngineerHardware::on_configure(const rclcpp_lifecycle::State &)
       transmit_worker_ = std::thread(&EngineerHardware::transmitLoop, this);
     }
     status_worker_ = std::thread(&EngineerHardware::statusLoop, this);
-    RCLCPP_INFO(node_->get_logger(), "硬件=%s port=%s baud=%d 协议=V0.2 (18/32)",
+    RCLCPP_INFO(node_->get_logger(), "硬件=%s port=%s baud=%d 协议=V0.3 (18/33)",
                 mock_ ? "mock" : "serial", device.c_str(), baud_);
     return Callback::SUCCESS;
   }
@@ -545,6 +553,8 @@ void EngineerHardware::acceptFeedbackLocked(const Feedback &f)
       target_epoch_ = 0; // 控制器从最新反馈重新接管后才能发送普通目标。
     }
   }
+  // 接收线程可能在一个状态发布周期内解析到完整的 0、1、0 脉冲。
+  if (received_ && !feedback_.start && f.start) ++start_sequence_;
   feedback_ = f;
   feedback_stamp_ = node_->now();
   last_rx_ = Clock::now();
@@ -569,6 +579,8 @@ void EngineerHardware::publishStatus(bool &fault_reported)
     status.storage_state = storage_state_;
     status.pick_done = handoff_ == Handoff::Requested ? storage_.round : 0;
     status.store_done = feedback_.store_done;
+    status.start = feedback_.start;
+    status.start_sequence = start_sequence_;
     status.rx_frames = rx_frames_; status.tx_frames = tx_frames_;
     status.rejected_frames = rejected_frames_; status.error = error_;
   }

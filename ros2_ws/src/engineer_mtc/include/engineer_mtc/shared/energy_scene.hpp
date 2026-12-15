@@ -22,6 +22,8 @@ public:
     return model_.id;
   }
   /// 以基座下矿位姿添加或更新碰撞体，返回是否成功；已附着时返回 false。
+  moveit_msgs::msg::CollisionObject objectAt(const Eigen::Isometry3d &pose) const;
+  moveit_msgs::msg::PlanningScene snapshot();
   bool put(const Eigen::Isometry3d &base_energy);
   /// 移除场景中的目标矿。
   void remove();

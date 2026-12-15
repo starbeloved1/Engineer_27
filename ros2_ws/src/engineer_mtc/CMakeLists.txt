@@ -19,6 +19,7 @@ find_package(Eigen3 REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(engineer_msg REQUIRED)
 find_package(rclcpp_action REQUIRED)
+find_package(moveit_ros_planning REQUIRED)
 find_package(moveit_ros_planning_interface REQUIRED)
 find_package(urdf REQUIRED)
 find_package(ament_index_cpp REQUIRED)
@@ -31,6 +32,7 @@ add_library(engineer_mtc_core STATIC
   src/node/mtc_node.cpp
   src/node/task_manager.cpp
   src/multi_pick/workflow.cpp
+  src/multi_pick/plan_queue.cpp
   src/shared/vision_target_buffer.cpp
   src/pick/planner.cpp
   src/pick/grasp_candidates.cpp
@@ -53,7 +55,7 @@ add_library(engineer_mtc_core STATIC
 target_include_directories(engineer_mtc_core PUBLIC include)
 ament_target_dependencies(engineer_mtc_core PUBLIC rclcpp geometry_msgs vision_msgs visualization_msgs sensor_msgs std_srvs moveit_msgs
   moveit_core moveit_task_constructor_msgs moveit_task_constructor_core tf2_ros tf2_eigen std_msgs rclcpp_action
-  moveit_ros_planning_interface urdf ament_index_cpp engineer_msg)
+  moveit_ros_planning moveit_ros_planning_interface urdf ament_index_cpp engineer_msg)
 target_link_libraries(engineer_mtc_core PUBLIC grasp_geometry)
 add_executable(engineer_mtc_node src/main.cpp)
 target_link_libraries(engineer_mtc_node engineer_mtc_core)

@@ -1,3 +1,4 @@
+#include "engineer_mtc/shared/planning_resources.hpp"
 #include "engineer_mtc/shared/motion_stages.hpp"
 #include <moveit/planning_scene/planning_scene.h>
 #include <moveit/task_constructor/storage.h>
@@ -134,21 +135,27 @@ void ContactPairs::restore(CollisionMatrix &matrix) const
   }
 }
 
-MotionStages::MotionStages(const rclcpp::Node::SharedPtr &node, const MotionSettings &config)
-    : settings(config),
-      pipeline(std::make_shared<mtc::solvers::PipelinePlanner>(node, settings.pipeline)),
-      cartesian(std::make_shared<mtc::solvers::CartesianPath>()),
-      joints(std::make_shared<mtc::solvers::JointInterpolationPlanner>())
+MotionStages::MotionStages(const rclcpp::Node::SharedPtr &, const MotionSettings &config, Use use)
+    : settings(config), joints(std::make_shared<mtc::solvers::JointInterpolationPlanner>())
 {
-  pipeline->setPlannerId(settings.planner_id);
-  pipeline->setProperty("num_planning_attempts", settings.planning_attempts);
-  for (const auto &planner :
-       std::vector<mtc::solvers::PlannerInterfacePtr>{pipeline, cartesian, joints})
+  if (use != Use::Tail)
   {
-    planner->setMaxVelocityScalingFactor(settings.robot.velocity_scale);
-    planner->setMaxAccelerationScalingFactor(settings.robot.acceleration_scale);
+    pipeline = std::make_shared<mtc::solvers::PipelinePlanner>(
+        settings.robot.resources->pipelines.at(settings.pipeline));
+    pipeline->setPlannerId(settings.planner_id);
+    pipeline->setProperty("num_planning_attempts", settings.planning_attempts);
   }
-  cartesian->setStepSize(settings.cartesian_step);
+  if (use == Use::All)
+  {
+    cartesian = std::make_shared<mtc::solvers::CartesianPath>();
+    cartesian->setStepSize(settings.cartesian_step);
+  }
+  for (const auto &planner : std::vector<mtc::solvers::PlannerInterfacePtr>{pipeline, cartesian, joints})
+    if (planner)
+    {
+      planner->setMaxVelocityScalingFactor(settings.robot.velocity_scale);
+      planner->setMaxAccelerationScalingFactor(settings.robot.acceleration_scale);
+    }
 }
 
 std::unique_ptr<mtc::Task> makeTask(const rclcpp::Node::SharedPtr &node,
@@ -165,7 +172,7 @@ std::unique_ptr<mtc::Task> makeTask(const rclcpp::Node::SharedPtr &node,
   if (robot_model)
     task->setRobotModel(robot_model);
   else
-    task->loadRobotModel(node);
+    task->setRobotModel(settings.robot.resources->model);
   const auto &model = task->getRobotModel();
   if (!model->hasLinkModel(settings.robot.tip) ||
       !model->hasJointModelGroup(settings.robot.group) ||

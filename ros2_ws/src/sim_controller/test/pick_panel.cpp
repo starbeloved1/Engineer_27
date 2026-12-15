@@ -1,3 +1,6 @@
+#include <QCheckBox>
+#include <QComboBox>
+#include <QLabel>
 #include "sim_controller/mtc_panel.hpp"
 #include <QApplication>
 #include <QTextBrowser>
@@ -19,15 +22,20 @@ int main(int argc, char **argv)
   auto diag = node->create_publisher<Diagnostics>("/engineer_mtc/pick_diagnostics", qos);
   sim_controller::MtcPanel panel;
   panel.onInitialize();
+  using Queue = engineer_msg::msg::PickQueueStatus;
+  auto queue = node->create_publisher<Queue>("/engineer_mtc/pick_queue_status", qos);
   Status s;
   s.task_id = 42;
   s.vision_token = 777;
   s.task_type = Status::TASK_PICK;
+  s.multi_target = true;
   s.pick_index = 1;
   s.target_id = 1;
   s.phase = Status::READY;
   Diagnostics d;
   d.task_id = s.task_id;
+  d.vision_token = s.vision_token;
+  d.final_report = true;
   d.pick_index = 1;
   d.target_id = 1;
   d.angle_deg = -20;
@@ -69,12 +77,39 @@ int main(int argc, char **argv)
   frame.radius = .11;
   vision->publish(frame);
   diag->publish(d);
+  if (!wait([&]{ return p->toPlainText().contains("选中") && !p->toPlainText().contains("wrist"); })) return 6;
+  panel.findChild<QCheckBox *>()->setChecked(true);
   if (!wait([&]{
     const auto text = p->toPlainText();
     return text.contains("#3 (-20°)") && text.contains("wrist · 180.0°") &&
            text.contains("跳变 <10>") && text.contains("绕行 1.25") && tabs->currentIndex() == 1 &&
            v->toPlainText().contains("110.0 mm") && v->toPlainText().contains("上次异常");
   })) return 3;
+  Queue q;
+  q.vision_token = s.vision_token;
+  q.task_id = s.task_id;
+  q.plans.resize(3);
+  auto &second = q.plans[1];
+  second.pick_index = 2;
+  second.target_id = 2;
+  second.state = second.READY;
+  second.planning_source = Diagnostics::BACKGROUND;
+  second.plan_attempt = 1;
+  queue->publish(q);
+  auto *combo = panel.findChild<QComboBox *>();
+  auto *progress = panel.findChild<QLabel *>("pickQueue");
+  if (!wait([&] { return progress->text().contains("后台 已就绪"); })) return 7;
+  tabs->setCurrentIndex(0);
+  d.pick_index = d.target_id = 2;
+  d.plan_attempt = 1;
+  d.planning_source = Diagnostics::BACKGROUND;
+  diag->publish(d);
+  combo->setCurrentIndex(2);
+  if (!wait([&] { return p->toPlainText().contains("矿位 2") && tabs->currentIndex() == 0; })) return 8;
+  combo->setCurrentIndex(0);
+  if (!p->toPlainText().contains("矿位 1")) return 9;
+  ++second.plan_attempt;
+  queue->publish(q);
   ++s.pick_index;
   status->publish(s);
   if (!wait([&]{ return p->toPlainText().isEmpty() && !v->toPlainText().isEmpty(); })) return 4;

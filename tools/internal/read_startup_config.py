@@ -87,6 +87,14 @@ def apply_parameter_values(values, overrides, path):
             values[key] = parameter_value(value, reference, name)
 
 
+def storage_keys(values):
+    values = dict(values)
+    for key in ('storage_first', 'storage_second'):
+        if 'mock_' + key in values:
+            values.setdefault(key, values.pop('mock_' + key))
+    return values
+
+
 def apply_parameter_overrides(arguments, parameters):
     """将常调参数合并为完整配置，写入独立缓存文件并更新启动路径"""
     configs = {}
@@ -110,7 +118,7 @@ def apply_parameter_overrides(arguments, parameters):
                     custom = yaml.safe_load(stream)
                 if not isinstance(custom, dict):
                     raise ValueError(f"{path} 顶层必须为对象")
-                merge_config(config, custom)
+                merge_config(config, storage_keys(custom) if option == "hardware_config" else custom)
             configs[option] = config
         values = configs[option]
         for field in parameter_path:
@@ -119,6 +127,8 @@ def apply_parameter_overrides(arguments, parameters):
             values = values[field]
         if not isinstance(values, dict):
             raise ValueError(f"{node} 的 YAML 参数必须为对象")
+        if node == "serial_driver":
+            overrides = storage_keys(overrides)
         apply_parameter_values(values, overrides, f"parameters.{node}")
 
     for option, config in configs.items():

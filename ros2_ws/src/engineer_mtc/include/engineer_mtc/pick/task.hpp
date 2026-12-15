@@ -9,6 +9,9 @@ namespace engineer_mtc::pick
 {
 struct Settings
 {
+  double first_timeout, improvement;
+  unsigned minimum, stagnation;
+  bool early_stop, details;
   MotionSettings motion;
   Eigen::Isometry3d object_to_tcp; // URDF energy_link 到抓取 TCP 的变换。
   Eigen::Vector3d approach_axis;

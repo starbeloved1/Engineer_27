@@ -57,18 +57,38 @@ TEST(Protocol, StorageBytesAndChecksum)
     f.grip_state = 1;
     f.store_done = round;
     auto rx = encodeFeedback(f);
-    EXPECT_EQ(rx.size(), 32u);
+    EXPECT_EQ(rx.size(), 33u);
     EXPECT_EQ(rx[29], round);
-    EXPECT_EQ(rx[30], 3 + round);
-    EXPECT_EQ(rx[31], 13);
+    EXPECT_EQ(rx[30], 0);
+    EXPECT_EQ(rx[31], 3 + round);
+    EXPECT_EQ(rx[32], 13);
     Feedback parsed;
     ASSERT_TRUE(decodeFeedback(rx.data(), rx.size(), parsed));
     EXPECT_EQ(parsed.store_done, round);
     rx[29] = 3;
-    rx[30] = 6;
+    rx[31] = 6;
     EXPECT_FALSE(decodeFeedback(rx.data(), rx.size(), parsed));
   }
   EXPECT_THROW(encodeCommand(JointValues{}, 3), std::invalid_argument);
+}
+
+TEST(Protocol, StartByte)
+{
+  Feedback f, decoded;
+  f.mode = 2;
+  f.start = 1;
+  auto rx = encodeFeedback(f);
+  EXPECT_EQ(rx[30], 1);
+  EXPECT_EQ(rx[31], 3);
+  ASSERT_TRUE(decodeFeedback(rx.data(), rx.size(), decoded));
+  EXPECT_EQ(decoded.start, 1);
+  rx[30] = 0;  // 未更新校验
+  EXPECT_FALSE(decodeFeedback(rx.data(), rx.size(), decoded));
+  rx[30] = 2;
+  rx[31] = 4;
+  EXPECT_FALSE(decodeFeedback(rx.data(), rx.size(), decoded));
+  f.start = 2;
+  EXPECT_THROW(encodeFeedback(f), std::invalid_argument);
 }
 
 TEST(Protocol, StreamRecoveryAndOldFrameRejection)
@@ -84,10 +104,10 @@ TEST(Protocol, StreamRecoveryAndOldFrameRejection)
   EXPECT_EQ(parser.append(rest.data(), rest.size()).size(), 2u);
   EXPECT_EQ(parser.rejected(), 1u);
 
-  std::array<uint8_t, 31> old{};
+  std::array<uint8_t, 32> old{};
   old[0] = 0x55;
   old[1] = 0xaa;
-  old[30] = 13;
+  old[31] = 13;
   Feedback feedback;
   EXPECT_FALSE(decodeFeedback(old.data(), old.size(), feedback));
   for (int i = 0; i < 3; ++i)

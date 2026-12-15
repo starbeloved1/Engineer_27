@@ -158,6 +158,7 @@ void TaskManager::run(PlanRequest request, Response &response)
       target_.release();
       feedback_.publishLayout(*layout);
       multi_.begin(layout);
+      queue_.begin(*layout, multi_.order());
       planCurrentPick();
     }
     else
@@ -190,7 +191,7 @@ void TaskManager::planCurrentPick()
 {
   if (runtime_.automatic_) executor_.checkHardware();
   const auto target = multi_.currentTarget();
-  commit(planner_.plan(PlanRequest::Vision, &target));
+  commit(queue_.take(multi_.index(), target));
 }
 
 std::string TaskManager::waitForExecution()
@@ -227,6 +228,7 @@ std::string TaskManager::failTask(const std::exception &error)
 void TaskManager::finish(uint8_t phase, uint8_t stage, const std::string &detail)
 {
   plan_valid_ = false;
+  if (multi_.active()) queue_.finish(phase, detail);
   multi_.reset();
   runtime_.session.token = 0;
   target_.release();
@@ -329,9 +331,11 @@ void TaskManager::runExecution()
     while (true)
     {
       const bool last = !multi_.active() || multi_.last();
+      if (multi_.active() && !current_plan_->next_stage) queue_.executing(multi_.index());
       if (!executePlan(last) || last) return;
 
-      // 前两矿拔离成功即交接。只有存矿和控制权交还均确认后，才规划下一矿。
+      // 前两矿必须先完成存矿交接，才能接管预规划结果。
+      queue_.completed(multi_.index());
       multi_.storeAndAdvance();
       current_plan_.reset();
       planCurrentPick();
@@ -410,9 +414,13 @@ bool TaskManager::executionNeedsHardware()
 
 void TaskManager::updateHardware(engineer_msg::msg::HardwareStatus::ConstSharedPtr message)
 {
-  bool changed;
+  bool changed, start_edge;
   {
     std::lock_guard<std::mutex> lock(runtime_.input_mutex_);
+    const auto &previous = runtime_.hardware_;
+    // 首条状态只建立基线。所有模式都消费计数，忙时或条件不符不补发。
+    start_edge = previous && previous->feedback_valid && message->feedback_valid &&
+                 message->start_sequence > previous->start_sequence;
     changed = runtime_.hardware_ && (runtime_.hardware_->control_epoch != message->control_epoch ||
                                      runtime_.hardware_->mode != message->mode);
     runtime_.hardware_ = message;
@@ -432,6 +440,14 @@ void TaskManager::updateHardware(engineer_msg::msg::HardwareStatus::ConstSharedP
     return;
   }
   monitorHardware(changed);
+  if (start_edge && !changed && message->mode == 2 && runtime_.automatic_ && multi_.enabled() &&
+      !runtime_.session.busy && !runtime_.session.token)
+  {
+    Response response;
+    request(PlanRequest::Vision, true, response);
+    if (!response.success)
+      RCLCPP_WARN(node_.get_logger(), "串口 START 未受理 %s", response.message.c_str());
+  }
 }
 
 void TaskManager::monitorHardware(bool changed)
@@ -459,10 +475,19 @@ void TaskManager::monitorHardware(bool changed)
 void TaskManager::shutdown()
 {
   runtime_.session.cancel_requested = true;
+  {
+    std::lock_guard<std::mutex> lock(runtime_.session.planning_mutex);
+    if (runtime_.session.active_planning_task) runtime_.session.active_planning_task->preempt();
+  }
   if (rclcpp::ok())
     executor_.cancelGoal();
   if (worker_.joinable())
     worker_.join();
+  if (multi_.active())
+  {
+    queue_.finish(Status::CANCELED, "节点退出");
+    multi_.reset();
+  }
 }
 
 void TaskManager::cancel(Response &response, const std::string &reason)
@@ -499,7 +524,7 @@ void TaskManager::cancel(Response &response, const std::string &reason)
     phase = runtime_.status_.phase;
     stage = runtime_.status_.stage;
   }
-  // READY/WAITING_NEXT 已经没有正在求解或执行的工作；即使工作线程
+  // READY/WAITING_NEXT 仍可能有后台预规划，finish 负责回收。
   // 尚在退出，也要立即作废待执行解。活动工作则由其确认停止后发布终态。
   if (!runtime_.session.busy || phase == Status::READY || phase == Status::WAITING_NEXT)
   {

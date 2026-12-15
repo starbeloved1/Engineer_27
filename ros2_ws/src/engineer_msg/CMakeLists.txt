@@ -10,6 +10,8 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/PickCandidate.msg"
   "msg/PickDirection.msg"
   "msg/PickDiagnostics.msg"
+  "msg/PickPlanStatus.msg"
+  "msg/PickQueueStatus.msg"
   "msg/IcpRoiDiagnostics.msg"
   "msg/IcpDiagnostics.msg"
   "msg/VisionFrame.msg"

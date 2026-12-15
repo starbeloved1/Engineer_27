@@ -178,7 +178,7 @@ class Batch:
                 task = self.start_task(data, stamp)
             if data['phase'] in (5, 6, 7) and task is self.active:
                 self.active = None
-        elif kind in ('icp', 'layout', 'planning', 'poses', 'storage'):
+        elif kind in ('icp', 'layout', 'planning', 'queue', 'poses', 'storage'):
             token = data.get('token', data.get('vision_token', data.get('session')))
             task = self.tokens.get(token) if token else self.manual.get(data.get('task_id'))
             if not task:
@@ -201,8 +201,12 @@ class Batch:
             paths = data.pop('paths')
             for row in paths:
                 row['selected'] = row['id'] == data['selected_id']
-            save(folder/f"candidates_{data['pick_index']}.json",
-                 dict(target_id=data['target_id'], joint_names=data['joint_names'], paths=paths))
+            if data.get('final_report', True) and data.get('candidate_details', True):
+                attempt = data.get('plan_attempt', 0)
+                suffix = f"_{attempt}" if attempt else ""
+                save(folder/f"candidates_{data['pick_index']}{suffix}.json",
+                     dict(target_id=data['target_id'], joint_names=data['joint_names'],
+                          plan_attempt=attempt, paths=paths))
         append(folder, kind, stamp, data)
         if task:
             update(task, kind, data, stamp)

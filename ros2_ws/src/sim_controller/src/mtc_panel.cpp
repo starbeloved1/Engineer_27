@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <chrono>
 #include <QGridLayout>
+#include <QComboBox>
+#include <QCheckBox>
 #include <QLabel>
 #include <QPushButton>
 #include <QTimer>
@@ -49,6 +51,22 @@ MtcPanel::MtcPanel(QWidget *parent) : rviz_common::Panel(parent)
     connect(button, &QPushButton::clicked, this, [this, i] { request(i); });
   }
   layout->addLayout(buttons);
+  progress_ = new QLabel(this);
+  progress_->setObjectName("pickQueue");
+  progress_->setWordWrap(true);
+  progress_->hide();
+  layout->addWidget(progress_);
+  auto *options = new QHBoxLayout;
+  selection_ = new QComboBox(this);
+  selection_->addItems({"跟随当前矿", "第 1 矿", "第 2 矿", "第 3 矿"});
+  selection_->hide();
+  details_ = new QCheckBox("展开规划详情", this);
+  options->addWidget(selection_);
+  options->addWidget(details_);
+  layout->addLayout(options);
+  connect(selection_, qOverload<int>(&QComboBox::currentIndexChanged), this,
+          [this] { showDiagnostics(); });
+  connect(details_, &QCheckBox::toggled, this, [this] { showDiagnostics(); });
   tabs_ = new QTabWidget(this);
   auto page = [&](const QString &name) {
     auto *view = new QTextBrowser(tabs_);
@@ -97,8 +115,18 @@ void MtcPanel::onInitialize()
       "/engineer_mtc/task_status", rclcpp::QoS(1).reliable().transient_local(),
       [this](Status::ConstSharedPtr status) { updateStatus(*status); });
   diagnostics_subscription_ = node_->create_subscription<Diagnostics>(
-      "/engineer_mtc/pick_diagnostics", rclcpp::QoS(1).reliable().transient_local(),
-      [this](Diagnostics::ConstSharedPtr msg) { diagnostics_ = msg; showDiagnostics(); });
+      "/engineer_mtc/pick_diagnostics", rclcpp::QoS(16).reliable().transient_local(),
+      [this](Diagnostics::ConstSharedPtr msg) {
+        if (msg->pick_index >= reports_.size()) return;
+        auto &old = reports_[msg->pick_index];
+        if (old && old->task_id == msg->task_id && old->vision_token == msg->vision_token &&
+            old->plan_attempt > msg->plan_attempt) return;
+        old = msg;
+        showDiagnostics();
+      });
+  queue_subscription_ = node_->create_subscription<Queue>(
+      "/engineer_mtc/pick_queue_status", rclcpp::QoS(1).reliable().transient_local(),
+      [this](Queue::ConstSharedPtr msg) { queue_ = msg; showQueue(); showDiagnostics(); });
   icp_subscription_ = node_->create_subscription<Icp>(
       "/vision/icp/object_poses/diagnostics", rclcpp::QoS(1).reliable().transient_local(),
       [this](Icp::ConstSharedPtr msg) {
@@ -249,43 +277,85 @@ void MtcPanel::showVision()
   renderDiagnostics(vision_, html, vision_->document()->isEmpty());
 }
 
+void MtcPanel::showQueue()
+{
+  const bool visible = status_.multi_target && queue_ && queue_->task_id == status_.task_id &&
+                       queue_->vision_token == status_.vision_token;
+  selection_->setVisible(visible);
+  progress_->setVisible(visible);
+  if (!visible) return;
+  static const QStringList states{"待规划", "规划中", "已就绪", "执行中", "已完成", "失败", "失效", "已取消"};
+  static const QStringList colors{"#999999", "#2980b9", "#219653", "#2980b9", "#219653",
+                                  "#e74c3c", "#da8417", "#999999"};
+  QStringList lines;
+  for (const auto &s : queue_->plans)
+  {
+    const auto source = s.planning_source == Diagnostics::REPLAN ? "重算" :
+                        s.cache_hit ? "命中" : s.planning_source == Diagnostics::BACKGROUND ? "后台" : "";
+    QString line = QString("%1 矿位 %2 · <b style='color:%3'>%4 %5</b>")
+        .arg(s.pick_index == status_.pick_index ? "▶" : "　").arg(s.target_id)
+        .arg(colors.value(s.state), source, states.value(s.state));
+    if (s.plan_attempt) line += QString(" · %1 条 · %2 s").arg(s.candidates).arg(number(s.planning_seconds, 2));
+    if (s.state == s.FAILED) line += " · " + QString::fromStdString(s.message).left(75).toHtmlEscaped();
+    lines << line;
+  }
+  progress_->setText(lines.join("<br>"));
+}
+
 void MtcPanel::showDiagnostics()
 {
-  if (!diagnostics_ || status_.task_type != Status::TASK_PICK ||
-      status_.task_id != diagnostics_->task_id || status_.pick_index != diagnostics_->pick_index)
+  const size_t index = status_.multi_target && selection_->currentIndex()
+                         ? selection_->currentIndex() : status_.pick_index;
+  auto report = index < reports_.size() ? reports_[index] : nullptr;
+  if (report && index && queue_ && queue_->task_id == status_.task_id &&
+      queue_->vision_token == status_.vision_token && index <= queue_->plans.size())
+  {
+    const auto &slot = queue_->plans[index - 1];
+    if (slot.plan_attempt > report->plan_attempt || slot.state == slot.INVALIDATED) report.reset();
+  }
+  if (!report || status_.task_type != Status::TASK_PICK ||
+      status_.task_id != report->task_id || status_.vision_token != report->vision_token)
   {
     planning_->clear();
     planning_->setPlaceholderText("当前矿位尚无规划结果。");
     return;
   }
-  const auto &d = *diagnostics_;
+  const auto &d = *report;
   QString html = QString("<b>矿位 %1 · %2 s · 完整 %3</b><br>方向 %4 · 唯一 IK %5/%6"
                          "<br>接近 %7 · 拔离 %8 · OMPL %9/%10")
       .arg(d.target_id).arg(number(d.elapsed, 2)).arg(d.candidates).arg(d.directions)
       .arg(d.ik_unique).arg(d.ik_total).arg(d.approach_ok).arg(d.extract_ok).arg(d.ompl_ok).arg(d.ompl_attempts);
   if (!d.failures.empty()) html += "<br>筛除 · " + QString::fromStdString(d.failures).toHtmlEscaped();
-  html += QString("<p><b>阶段耗时（秒）</b><br>IK %1 · 直线段 %2 · OMPL %3</p>")
-      .arg(number(d.ik_seconds, 2), number(d.tail_seconds, 2), number(d.ompl_seconds, 2));
-  if (d.selected_id)
+  if (d.final_report && d.selected_id)
+    html += QString("<br>选中 #%1 · %2° · 代价 %3").arg(d.selected_id)
+        .arg(number(d.angle_deg, 0), number(d.cost, 3));
+  if (details_->isChecked())
   {
-    html += QString("<p><b>选中 #%1 (%2°)</b> · 代价 %3<br>直线段最大关节步长 %4°"
-                    "<br>预抓取 TCP 路长 / 直距<br>%5 / %6 mm · 绕行 %7</p>")
-        .arg(d.selected_id).arg(number(d.angle_deg, 0)).arg(number(d.cost, 3), number(d.max_step_deg, 2),
-            number(d.tcp_length * 1000), number(d.tcp_distance * 1000),
-            d.tcp_distance > 1e-8 ? number(d.detour_ratio, 2) : QStringLiteral("—"));
-    if (!d.joint_travel_rad.empty()) html += "<b>预抓取累计关节行程</b>";
-    for (size_t i = 0; i < d.joint_travel_rad.size(); ++i)
+    html += QString("<br>第 %1 次 · 预算 %2 s · %3").arg(d.plan_attempt)
+        .arg(number(d.time_budget, 1), QString::fromStdString(d.stop_reason).toHtmlEscaped());
+    html += QString("<p><b>阶段耗时（秒）</b><br>IK %1 · 直线段 %2 · OMPL %3</p>")
+        .arg(number(d.ik_seconds, 2), number(d.tail_seconds, 2), number(d.ompl_seconds, 2));
+    if (d.selected_id)
     {
-      const auto name = i < d.joint_names.size() ? QString::fromStdString(d.joint_names[i]).toHtmlEscaped()
-                                                 : QString("J%1").arg(i + 1);
-      html += QString("<br>%1 · %2°").arg(name, number(d.joint_travel_rad[i] * 180.0 / M_PI));
+      html += QString("<p><b>选中 #%1 (%2°)</b> · 代价 %3<br>直线段最大关节步长 %4°"
+                      "<br>预抓取 TCP 路长 / 直距<br>%5 / %6 mm · 绕行 %7</p>")
+          .arg(d.selected_id).arg(number(d.angle_deg, 0)).arg(number(d.cost, 3), number(d.max_step_deg, 2),
+              number(d.tcp_length * 1000), number(d.tcp_distance * 1000),
+              d.tcp_distance > 1e-8 ? number(d.detour_ratio, 2) : QStringLiteral("—"));
+      if (!d.joint_travel_rad.empty()) html += "<b>预抓取累计关节行程</b>";
+      for (size_t i = 0; i < d.joint_travel_rad.size(); ++i)
+      {
+        const auto name = i < d.joint_names.size() ? QString::fromStdString(d.joint_names[i]).toHtmlEscaped()
+                                                   : QString("J%1").arg(i + 1);
+        html += QString("<br>%1 · %2°").arg(name, number(d.joint_travel_rad[i] * 180.0 / M_PI));
+      }
     }
+    if (!d.examples.empty()) html += "<p><b>诊断样例</b> · 基础接触未必导致拒绝</p>";
+    for (const auto &item : d.examples)
+      html += "<p>" + QString::fromStdString(item).toHtmlEscaped().replace("\n", "<br>") + "</p>";
   }
-  if (!d.examples.empty()) html += "<p><b>诊断样例</b> · 基础接触未必导致拒绝</p>";
-  for (const auto &item : d.examples)
-    html += "<p>" + QString::fromStdString(item).toHtmlEscaped().replace("\n", "<br>") + "</p>";
   const bool first = planning_->document()->isEmpty();
-  if (first) tabs_->setCurrentIndex(1);
+  if (first && index == status_.pick_index && !selection_->currentIndex()) tabs_->setCurrentIndex(1);
   renderDiagnostics(planning_, html, first);
 }
 
@@ -296,9 +366,11 @@ void MtcPanel::updateStatus(const Status &status)
   const bool next_pick = changed || status_.pick_index != status.pick_index;
   status_ = status;
   if (changed) {
+    selection_->setCurrentIndex(0);
     tabs_->setCurrentIndex(status.vision_token && status.task_type == Status::TASK_PICK ? 0 : 1);
     showVision();
   }
+  showQueue();
   if (next_pick) showDiagnostics();
   status_received_ = true;
   const auto phase = status.phase < phase_names.size() ? phase_names[status.phase] : "未知状态";

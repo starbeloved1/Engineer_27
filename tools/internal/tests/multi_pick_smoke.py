@@ -14,16 +14,18 @@ import yaml
 from engineer_msg.msg import HardwareStatus, MineralLayout, StorageRequest, TaskStatus as S, VisionFrame
 from engineer_msg.srv import TargetLock
 from geometry_msgs.msg import Pose
-from engineer_msg.msg import PickDiagnostics, IcpDiagnostics
+from engineer_msg.msg import PickDiagnostics, IcpDiagnostics, PickQueueStatus
 from vision_msgs.msg import Detection2DArray
 from std_srvs.srv import Trigger
+from std_msgs.msg import UInt8
 
 ROOT = Path(__file__).resolve().parents[3]
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('case', choices=['cloud','sparse', 'success', 'cancel', 'fail', 'timeout', 'pick', 'exchange',
+    parser.add_argument('case', choices=['serial_start', 'start_retry', 'scene_change', 'brief', 'background_cancel', 'forecast_fail2', 'forecast_fail3', 'replan', 'serial', 'nonzero',
+                                         'multi_pause_cancel', 'cloud','sparse', 'success', 'cancel', 'fail', 'timeout', 'pick', 'exchange',
                                          'roi', 'manual', 'stale', 'plan_fail', 'multi_step', 'multi_continuous',
                                          'multi_cancel', 'multi_fail', 'multi_preview', 'budget', 'planning_cancel',
                                          'manual_continuous', 'place', 'place_fixture', 'multi_budget'], default='success', nargs='?')
@@ -53,8 +55,11 @@ def main():
     node.create_subscription(HardwareStatus, '/serial_driver/status', hw.append, q)
     node.create_subscription(StorageRequest, '/serial_driver/storage_request', requests.append, 10)
     diagnostics = []
+    queues = []
+    node.create_subscription(PickQueueStatus, "/engineer_mtc/pick_queue_status", queues.append, q)
     node.create_subscription(PickDiagnostics, '/engineer_mtc/pick_diagnostics', diagnostics.append, q)
     detections = node.create_publisher(Detection2DArray, '/vision/yolo/detections', 1)
+    trigger = node.create_publisher(UInt8, '/serial_driver/mock_start', 10)
     duplicates = node.create_publisher(StorageRequest, '/serial_driver/storage_request', 10)
     clients = {name: node.create_client(Trigger, '/engineer_mtc/'+name)
                for name in ('start', 'plan', 'execute', 'next_stage', 'cancel', 'replay', 'plan_place')}
@@ -96,7 +101,9 @@ def main():
 
     def feed():
         nonlocal samples
-        if locks and not token:
+        if case == 'start_retry' and len(locks) == 1 and token:
+            return  # pause the first capture so we can cancel it
+        if locks and not token and case != 'start_retry':
             return  # deliberately drop vision after capture
         if case in ('cloud','sparse'):
             cloud.feed(token)
@@ -112,6 +119,8 @@ def main():
             for i, p in enumerate(m.poses):
                 angle = i*math.pi/3
                 p.position.x = x if case != 'plan_fail' else 4.
+                if (case == 'forecast_fail2' and i == 2) or (case == 'forecast_fail3' and i == 4):
+                    p.position.x = 4.
                 p.position.y = -.11*math.sin(angle)
                 p.position.z = z+.11*math.cos(angle)
                 p.orientation.x = math.sin((angle+math.pi)/2)
@@ -172,20 +181,29 @@ def main():
             cfg.update(use_mock_hardware=True, mock_mode=mode, serial_port='/dev/never_use_serial',
                        mock_storage_fail_round=int(case in ('fail', 'multi_fail')), mock_storage_seconds=1.0)
             hardware = Path(tmp)/'mock.yaml'
+            if case in ('replan', 'nonzero'):
+                cfg['storage_first'][0] = .22
             hardware.write_text(yaml.safe_dump(cfg))
+            prediction = hardware
+            if case == 'replan':
+                prediction = Path(tmp)/'wrong_prediction.yaml'
+                prediction.write_text(yaml.safe_dump(dict(cfg, storage_first=[0.] * 6)))
             mtc = Path(tmp)/'mtc.yaml'
             params = dict(execution=dict(automatic=not manual, mode='step' if step else 'auto'),
-                          pick=dict(multi_target=multi, storage_timeout=.4 if case == 'timeout' else 10.),
+                          pick=dict(multi_target=multi, background_planning=case != 'serial',
+                                    storage_timeout=.4 if case == 'timeout' else 10.),
                           robot=dict(velocity_scaling=.8))
+            if case == 'brief':
+                params['pick']['record_candidate_details'] = False
             if case == 'place_fixture':
                 params['place'] = dict(storage_xyz=[.39, -.225, .47], storage_rpy=[-2*math.pi/3, 0., 0.],
                                        storage_distance=.04, retreat_distance=.08, max_task_solutions=32)
             if case == 'multi_budget':
                 # 故意扩大搜索空间，让时间预算先于完整候选上限生效。
-                params['pick'].update(planning_total_timeout=2.5, max_pick_candidates=64,
+                params['pick'].update(first_pick_timeout=2.5, first_pick_early_stop=False, max_pick_candidates=64,
                                       max_ik_solutions=64, paths_per_ik=5)
             if case == 'budget':
-                params['pick']['planning_total_timeout'] = .005
+                params['pick']['first_pick_timeout'] = .005
             if case == 'roi':
                 params['pick']['target_index'] = 1
             mtc.write_text(yaml.safe_dump({'engineer_mtc': {'ros__parameters': params}}))
@@ -198,11 +216,64 @@ def main():
                 launch('icp_registration', 'icp_registration', 'vision_config:='+str(vision))
             launch('serial_driver', 'serial_driver', 'hardware_config:='+str(hardware))
             launch('moveit_config', 'moveit')
-            launch('engineer_mtc', 'engineer_mtc', 'mtc_config:='+str(mtc))
+            launch('engineer_mtc', 'engineer_mtc', 'mtc_config:='+str(mtc), 'hardware_config:='+str(prediction))
             wait(lambda: hw and hw[-1].tx_enabled and statuses and statuses[-1].vision_ready and
                  all(c.service_is_ready() for c in clients.values()))
             assert hw[-1].use_mock_hardware and hw[-1].mode == mode
-            call('plan' if manual else 'start')
+            def level(value):
+                wait(lambda: trigger.get_subscription_count())
+                count = len(hw)
+                trigger.publish(UInt8(data=value))
+                wait(lambda: len(hw) > count and hw[-1].start == value)
+
+            def settle():
+                until = time.monotonic() + .35
+                wait(lambda: time.monotonic() >= until)
+
+            if case in ('serial_start', 'start_retry'):
+                level(1)
+                wait(lambda: len(locks) == 1)
+                if case == 'start_retry':
+                    call('cancel')
+                    wait(lambda: statuses[-1].phase == S.CANCELED and not token)
+                    level(1)
+                    settle()
+                    assert statuses[-1].task_id == 1 and len(locks) == 1
+                    level(0)
+                    level(1)
+                    wait(lambda: len(locks) == 2)
+                wait(lambda: statuses[-1].phase == S.EXECUTING)
+                level(0)
+                level(1)  # busy edge must be consumed, never queued
+                level(1)
+                assert hw[-1].start_sequence == len(locks) + 1
+            else:
+                if case in ('multi_preview', 'pick', 'exchange'):
+                    level(1)
+                    settle()
+                    assert not locks and statuses[-1].task_id == 0
+                    level(0)
+                call('plan' if manual else 'start')
+            if case == 'scene_change':
+                from moveit_msgs.msg import CollisionObject
+                from moveit_msgs.srv import ApplyPlanningScene
+                from shape_msgs.msg import SolidPrimitive
+                apply = node.create_client(ApplyPlanningScene, '/apply_planning_scene')
+                wait(lambda: queues and queues[-1].plans[1].state == 2 and apply.service_is_ready())
+                obj = CollisionObject(id='fixture_change')
+                obj.header.frame_id = 'base_link'
+                obj.pose.position.x = 3.
+                obj.primitives = [SolidPrimitive(type=SolidPrimitive.BOX, dimensions=[.05]*3)]
+                obj.primitive_poses = [Pose()]
+                req = ApplyPlanningScene.Request()
+                req.scene.is_diff = req.scene.robot_state.is_diff = True
+                req.scene.world.collision_objects = [obj]
+                applied = apply.call_async(req)
+                wait(applied.done)
+                assert applied.result().success
+            if case == 'background_cancel':
+                wait(lambda: queues and queues[-1].plans[1].state == 1)
+                call('cancel')
             if case == 'planning_cancel':
                 wait(lambda: statuses[-1].phase == S.PLANNING and not token)
                 call('cancel')
@@ -225,6 +296,9 @@ def main():
                         call('next_stage', False)
                         call('plan', False)
                         assert at(S.READY, 0)
+                        if index == 1:
+                            wait(lambda: queues and queues[-1].plans[0].state == 2)
+                            assert all(p.state == 0 for p in queues[-1].plans[1:])
                         if case == 'multi_budget':
                             wait(lambda: diagnostics and diagnostics[-1].selected_id and
                                  ('预算用尽' in diagnostics[-1].failures or diagnostics[-1].candidates == 64))
@@ -234,6 +308,11 @@ def main():
                             call('execute', False)
                             break
                     call('execute')
+                    if case == 'multi_pause_cancel':
+                        wait(lambda: at(S.WAITING_NEXT, 1))
+                        call('cancel')
+                        call('next_stage', False)
+                        break
                     if step:
                         for stage in (1, 2):
                             wait(lambda: at(S.WAITING_NEXT, stage))
@@ -252,11 +331,25 @@ def main():
                 call('cancel')
             wait(lambda: statuses[-1].phase in terminal and not token, 150)
             final = statuses[-1]
-            assert len(locks) == 1 and final.task_id == 1
-            if case == 'cancel':
+            if queues:
+                wait(lambda: all(p.state in (4, 5, 7) for p in queues[-1].plans))
+                print(queues[-1], flush=True)
+            assert all(d.final_report or not d.paths for d in diagnostics)
+            if case in ('serial_start', 'start_retry'):
+                settle()
+                assert statuses[-1].phase == S.SUCCEEDED
+            assert len(locks) == final.task_id == (2 if case == 'start_retry' else 1)
+            if case.startswith('forecast_fail'):
+                index = int(case[-1])
+                assert final.phase == S.FAILED and final.pick_index == index
+                assert '预规划失败' in final.message
+                assert {m.round for m in requests} == set(range(1, index))
+                assert {s.pick_index for s in statuses if s.phase == S.EXECUTING} == set(range(1, index))
+                assert queues[-1].plans[index-1].state == 5
+            elif case == 'cancel':
                 assert final.phase == S.CANCELED
                 wait(lambda: hw[-1].storage_state == HardwareStatus.STORAGE_CANCELED)
-            elif case in ('multi_cancel', 'multi_preview', 'multi_budget', 'planning_cancel'):
+            elif case in ('background_cancel', 'multi_pause_cancel', 'multi_cancel', 'multi_preview', 'multi_budget', 'planning_cancel'):
                 assert final.phase == S.CANCELED
                 assert {m.round for m in requests} == ({1} if case == 'multi_cancel' else set())
                 if case in ('multi_preview', 'multi_budget'):
@@ -268,18 +361,33 @@ def main():
                 assert final.phase == S.SUCCEEDED
                 if mode == 2:
                     assert diagnostics
-                    d = diagnostics[-1]
+                    d = [row for row in diagnostics if row.final_report][-1]
                     assert d.directions == (7 if multi else 1)
                     assert 1 <= d.selected_id <= d.candidates <= 20
                     assert d.extract_ok <= d.approach_ok <= d.ik_unique <= d.ik_total
                     assert d.max_step_deg <= 10 and abs(d.angle_deg) <= 30
-                    assert len(d.paths) == d.candidates == sum(r.candidates for r in d.by_direction)
+                    assert d.candidates == sum(r.candidates for r in d.by_direction)
                     assert sum(r.ik_unique for r in d.by_direction) == d.ik_unique
-                    assert d.paths[d.selected_id-1].cost == d.cost == min(r.cost for r in d.paths)
-                    assert all(abs(r.pregrasp_cost + r.tail_cost - r.cost) < 1e-8 for r in d.paths)
+                    if case == 'brief':
+                        assert all(not r.paths and not r.candidate_details for r in diagnostics)
+                        assert len(d.joint_travel_rad) == 6 and d.tcp_length > 0
+                    else:
+                        assert len(d.paths) == d.candidates
+                        assert d.paths[d.selected_id-1].cost == d.cost == min(r.cost for r in d.paths)
+                        assert all(abs(r.pregrasp_cost + r.tail_cost - r.cost) < 1e-8 for r in d.paths)
                     assert d.vision_token == final.vision_token
                     print(d, flush=True)
                 if multi:
+                    p1, p2, p3 = queues[-1].plans
+                    assert [p.state for p in (p1, p2, p3)] == [4, 4, 4]
+                    assert all(d.time_budget == (5. if d.pick_index == 1 else 7.) for d in diagnostics)
+                    assert all(d.pick_index == 1 or d.stop_reason != 'converged' for d in diagnostics)
+                    if case == 'serial':
+                        assert all(p.planning_source == 0 for p in (p1, p2, p3))
+                    elif case in ('replan', 'scene_change'):
+                        assert p2.planning_source == 2 and p2.plan_attempt == 2 and p3.cache_hit
+                    else:
+                        assert p2.cache_hit and p3.cache_hit and p2.plan_attempt == p3.plan_attempt == 1
                     if manual:
                         assert list(dict.fromkeys(s.pick_index for s in statuses if s.phase == S.READY)) == [1, 2, 3]
                         assert [(s.pick_index, s.stage) for s in statuses if s.phase == S.WAITING_NEXT] == (

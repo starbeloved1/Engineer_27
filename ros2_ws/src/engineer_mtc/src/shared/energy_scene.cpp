@@ -62,9 +62,41 @@ bool EnergyScene::put(const Eigen::Isometry3d &pose)
   std::lock_guard<std::mutex> lock(mutex_);
   if (!scene_.getAttachedObjects({model_.id}).empty())
     return false;
+  return scene_.applyCollisionObject(objectAt(pose));
+}
+
+moveit_msgs::msg::CollisionObject EnergyScene::objectAt(const Eigen::Isometry3d &pose) const
+{
   auto object = model_;
   object.pose = transformPose(pose);
-  return scene_.applyCollisionObject(object);
+  return object;
+}
+
+moveit_msgs::msg::PlanningScene EnergyScene::snapshot()
+{
+  std::lock_guard<std::mutex> lock(mutex_);
+  constexpr auto timeout = std::chrono::seconds(2);
+  if (!scene_client_->wait_for_service(timeout))
+    throw std::runtime_error("规划场景服务不可用");
+  auto request = std::make_shared<moveit_msgs::srv::GetPlanningScene::Request>();
+  // A zero component mask requests the complete scene.
+  auto future = scene_client_->async_send_request(request);
+  if (rclcpp::spin_until_future_complete(service_node_, future, timeout) !=
+      rclcpp::FutureReturnCode::SUCCESS)
+  {
+    scene_client_->remove_pending_request(future);
+    throw std::runtime_error("读取规划场景超时");
+  }
+  auto scene = future.get()->scene;
+  if (scene.is_diff || scene.robot_state.joint_state.name.empty())
+    throw std::runtime_error("未获得完整场景快照");
+  auto &world = scene.world.collision_objects;
+  world.erase(std::remove_if(world.begin(), world.end(), [&](const auto &obj) {
+    return obj.id == model_.id;
+  }), world.end());
+  for (const auto &obj : scene.robot_state.attached_collision_objects)
+    if (obj.object.id == model_.id) throw std::runtime_error("活动矿仍然附着");
+  return scene;
 }
 
 // 删除矿

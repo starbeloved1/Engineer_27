@@ -30,3 +30,24 @@ uint64 vision_token
 PickDirection[] by_direction
 # Cumulative snapshot. selected_id references the winning row.
 PickCandidate[] paths
+uint8 FOREGROUND=0
+uint8 BACKGROUND=1
+uint8 REPLAN=2
+uint8 planning_source
+uint32 plan_attempt
+bool final_report
+bool candidate_details
+float64 resource_init_seconds
+float64 scene_update_seconds
+float64 snapshot_seconds
+float64 task_create_seconds
+float64 task_init_seconds
+float64 diagnostic_seconds
+float64 time_budget
+float64 budget_overrun_seconds
+uint32 search_rounds
+uint32 effective_rounds
+uint32 stagnation_count
+float64 first_solution_seconds
+float64 best_solution_seconds
+string stop_reason

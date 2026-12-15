@@ -8,6 +8,7 @@ foxglove_bridge:
       - ^/vision/.*
       - ^/tf$
       - ^/tf_static$
+      - ^/joint_states$
       - ^/arm_controller/controller_state$
       - ^/gripper_controller/controller_state$
       - ^/serial_driver/status$

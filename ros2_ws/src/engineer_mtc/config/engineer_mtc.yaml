@@ -43,7 +43,14 @@ engineer_mtc:
       approach_step_deg: 10.0
       paths_per_ik: 2 # 每个有效 IK 独立规划次数
       max_pick_candidates: 20 # 完整三阶段候选上限
-      planning_total_timeout: 10.0 # 单颗矿规划总预算，秒
+      planning_total_timeout: 7.0 # 单矿及多矿后续每颗预算，秒
+      first_pick_timeout: 5.0
+      first_pick_early_stop: true
+      min_pick_candidates: 8
+      stagnation_rounds: 2
+      min_cost_improvement: 0.02
+      background_planning: true
+      record_candidate_details: true
       jump_threshold: 4.0 # 相对平均步长倍率
       max_joint_step_deg: 10.0 # 笛卡尔 IK 逐关节步长上限
       cartesian_step: 0.005 # m，直线插值步长

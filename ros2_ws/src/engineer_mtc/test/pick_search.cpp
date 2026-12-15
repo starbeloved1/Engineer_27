@@ -1,3 +1,4 @@
+#include "engineer_mtc/pick/search_policy.hpp"
 #include <gtest/gtest.h>
 #include "engineer_mtc/pick/continuity.hpp"
 #include "engineer_mtc/pick/grasp_candidates.hpp"
@@ -60,3 +61,22 @@ TEST(PickDirections, SevenAnglesPreserveMineralAndTcp)
   }
 }
 } // namespace engineer_mtc::pick
+
+TEST(SearchPolicy, CountOnlyProductiveRounds)
+{
+  engineer_mtc::pick::SearchPolicy p;
+  p.early = true;
+  p.improvement = .02;
+  p.minimum = 8;
+  p.stagnation = 2;
+  EXPECT_FALSE(p.observe(0, 3, 10.));
+  EXPECT_FALSE(p.observe(3, 5, 9.9));
+  EXPECT_FALSE(p.observe(5, 5, 9.9));
+  EXPECT_EQ(p.effective, 2u);
+  EXPECT_FALSE(p.observe(5, 7, 9.7));
+  EXPECT_EQ(p.stalled, 0u);
+  EXPECT_FALSE(p.observe(7, 8, 9.69));
+  EXPECT_TRUE(p.observe(8, 9, 9.66));
+  p.early = false;
+  EXPECT_FALSE(p.observe(9, 10, 9.66));
+}

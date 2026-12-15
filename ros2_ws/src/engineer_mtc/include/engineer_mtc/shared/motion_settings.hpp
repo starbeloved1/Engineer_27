@@ -1,12 +1,15 @@
 #pragma once
 #include <Eigen/Geometry>
 #include <string>
+#include <memory>
 
 namespace engineer_mtc
 {
 /// 同一机器人共用的规划组、参考系、工具几何与运动缩放，由节点配置。
+struct PlanningResources;
 struct RobotSettings
 {
+  std::shared_ptr<PlanningResources> resources;
   std::string group;
   std::string tip;
   std::string base_frame;

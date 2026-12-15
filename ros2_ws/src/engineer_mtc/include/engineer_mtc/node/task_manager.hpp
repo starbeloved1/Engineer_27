@@ -1,4 +1,5 @@
 #pragma once
+#include "engineer_mtc/multi_pick/plan_queue.hpp"
 #include "engineer_mtc/multi_pick/workflow.hpp"
 #include "engineer_mtc/node/mtc_runtime.hpp"
 
@@ -16,7 +17,8 @@ public:
   TaskManager(rclcpp::Node &node, MtcRuntime &runtime, MtcFeedback &feedback,
                 TargetProcessor &target, TaskPlanner &planner, TaskExecutor &executor)
       : node_(node), runtime_(runtime), feedback_(feedback), target_(target), planner_(planner),
-        executor_(executor), multi_(node, runtime, feedback)
+        executor_(executor), multi_(node, runtime, feedback),
+        queue_(node, runtime, feedback, target, executor)
   {
   }
   void request(PlanRequest request, bool automatic, Response &response);
@@ -47,6 +49,7 @@ private:
   TaskPlanner &planner_;
   TaskExecutor &executor_;
   MultiPickWorkflow multi_;
+  PlanQueue queue_;
 
   // 受理、提交、推进与取消串行化。耗时求解和运动期间释放锁，允许取消。
   std::mutex command_mutex_;

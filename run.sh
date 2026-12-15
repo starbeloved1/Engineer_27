@@ -86,9 +86,9 @@ for argument in "${launch_arguments[@]}"; do
     start_bridge:=true|start_bridge:=false) start_bridge="${argument#*:=}" ;;
     diagnostic_config:=?*) ;; # 记录器直接读取完整的启动参数
     controller_config:=?*) controller_arguments+=("$argument") ;;
-    hardware_config:=?*) controller_arguments+=("$argument") ;;
+    hardware_config:=?*) controller_arguments+=("$argument"); mtc_arguments+=("$argument") ;;
     sim_config:=?*) controller_arguments+=("$argument") ;;
-    mtc_config:=?*) mtc_arguments=("$argument") ;;
+    mtc_config:=?*) mtc_arguments+=("$argument") ;;
     camera_config:=?*) camera_arguments+=("$argument"); recorder_arguments+=("$argument") ;;
     vision_config:=?*)
       detector_arguments+=("$argument")

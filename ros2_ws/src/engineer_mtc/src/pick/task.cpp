@@ -167,7 +167,7 @@ BuiltTask createPregraspTask(const rclcpp::Node::SharedPtr &node, const Settings
                              const moveit::core::RobotState &goal)
 {
   auto task = makeTask(node, settings.motion, "external pick: pregrasp", initial->getRobotModel());
-  const MotionStages motion(node, settings.motion);
+  const MotionStages motion(node, settings.motion, MotionStages::Use::Pregrasp);
   const auto baseline = initial->getAllowedCollisionMatrix();
   task->add(std::make_unique<mtc::stages::FixedState>("current snapshot", initial->diff()));
   auto stage = std::make_unique<mtc::SerialContainer>("stage_1: pregrasp");
@@ -205,7 +205,7 @@ BuiltTask createPickTailTask(const rclcpp::Node::SharedPtr &node, const Settings
     if (!task->getRobotModel()->hasLinkModel(link))
       throw std::invalid_argument("未知接触 link: " + link);
   std::vector<StageBinding> stages;
-  MotionStages motion(node, settings.motion);
+  MotionStages motion(node, settings.motion, MotionStages::Use::Tail);
   motion.cartesian = std::make_shared<CheckedPath>(settings, report);
   auto start = start_scene->diff();
   // FixedState 与紧随其后的接近动作使用同一 ACM，恢复节点仍使用原始基准。

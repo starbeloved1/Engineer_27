@@ -10,6 +10,7 @@
 #include "engineer_mtc/exchange/planner.hpp"
 #include <ament_index_cpp/get_package_share_directory.hpp>
 #include <cmath>
+#include "engineer_mtc/shared/planning_resources.hpp"
 
 namespace engineer_mtc
 {
@@ -183,6 +184,16 @@ MtcNode::MtcNode(const rclcpp::NodeOptions &options) : Node("engineer_mtc", opti
         executor_->refreshGripper();
         target_->previewTarget();
       });
+}
+void MtcNode::initializePlanning()
+{
+  const auto started = std::chrono::steady_clock::now();
+  // This non-owning handle cannot keep the node alive. Workers join before runtime destruction.
+  const auto handle = std::shared_ptr<rclcpp::Node>(this, [](rclcpp::Node*) {});
+  auto &resources = runtime_.robot_.resources;
+  resources = std::make_shared<PlanningResources>(handle);
+  resources->init_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now()-started).count();
+  RCLCPP_INFO(get_logger(), "初始化规划资源 %.3fs", resources->init_seconds);
   runtime_.status_.execution_mode = runtime_.execution_mode_;
   feedback_->setStatus(Status::IDLE, 0, runtime_.automatic_ ? "等待 start" : "等待 plan");
   RCLCPP_INFO(get_logger(),
@@ -191,7 +202,9 @@ MtcNode::MtcNode(const rclcpp::NodeOptions &options) : Node("engineer_mtc", opti
               runtime_.execution_mode_.c_str());
 }
 
-MtcNode::~MtcNode()
+MtcNode::~MtcNode() { shutdown(); }
+
+void MtcNode::shutdown()
 {
   task_manager_->shutdown();
 }

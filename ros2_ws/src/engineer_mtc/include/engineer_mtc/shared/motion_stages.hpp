@@ -50,14 +50,15 @@ std::unique_ptr<mtc::Stage> collisionUpdate(const std::string &name, CollisionUp
 struct MotionStages
 {
   /// 根据节点和配置创建 OMPL、笛卡尔和关节插值规划器
-  MotionStages(const rclcpp::Node::SharedPtr &node, const MotionSettings &settings);
+  enum class Use { All, Pregrasp, Tail };
+  MotionStages(const rclcpp::Node::SharedPtr &node, const MotionSettings &settings, Use use = Use::All);
   const MotionSettings &settings;
   mtc::solvers::PipelinePlannerPtr pipeline;
   mtc::solvers::CartesianPathPtr cartesian;
   mtc::solvers::JointInterpolationPlannerPtr joints;
 };
 
-/// 创建已加载机器人模型与组配置的 Task，model 为空时从节点加载
+/// 创建已加载机器人模型与组配置的 Task，model 为空时复用节点资源
 std::unique_ptr<mtc::Task> makeTask(const rclcpp::Node::SharedPtr &node,
                                     const MotionSettings &settings, const std::string &name,
                                     const moveit::core::RobotModelConstPtr &model = {});

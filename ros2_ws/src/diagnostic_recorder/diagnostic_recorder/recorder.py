@@ -14,7 +14,7 @@ from rcl_interfaces.msg import Log
 from sensor_msgs.msg import JointState
 from vision_msgs.msg import Detection2DArray
 from rosidl_runtime_py.convert import message_to_ordereddict
-from engineer_msg.msg import (TaskStatus, PickDiagnostics, IcpDiagnostics, MineralLayout,
+from engineer_msg.msg import (TaskStatus, PickDiagnostics, PickQueueStatus, IcpDiagnostics, MineralLayout,
                               HardwareStatus, VisionFrame, StorageRequest, VisionStatus)
 
 from .parameters import Parameters
@@ -85,6 +85,7 @@ class Recorder(Node):
         self.create_subscription(HardwareStatus, '/serial_driver/status', self.hardware, latched)
         for cls, topic, kind, qos in [
                 (PickDiagnostics, '/engineer_mtc/pick_diagnostics', 'planning', latched),
+                (PickQueueStatus, '/engineer_mtc/pick_queue_status', 'queue', latched),
                 (IcpDiagnostics, base+'/diagnostics', 'icp', latched),
                 (MineralLayout, base+'/layout', 'layout', 32),
                 (StorageRequest, '/serial_driver/storage_request', 'storage', 32),

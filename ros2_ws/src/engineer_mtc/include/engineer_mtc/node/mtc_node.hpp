@@ -15,6 +15,8 @@ class MtcNode : public rclcpp::Node
 public:
   explicit MtcNode(const rclcpp::NodeOptions &options);
   ~MtcNode() override;
+  void initializePlanning();
+  void shutdown();
 
 private:
   using Trigger = std_srvs::srv::Trigger;

@@ -26,6 +26,9 @@ uint64 storage_task_id
 uint64 storage_session
 uint8 storage_round
 uint8 storage_state
-# V0.2 交接轮次，0 空闲或清零，1/2 表示两次存矿。
+# 交接轮次，0 空闲或清零，1/2 表示两次存矿。
 uint8 pick_done
 uint8 store_done
+# RX[30] 原始电平。上升沿计数由驱动逐帧生成，避免状态降频漏掉短脉冲。
+uint8 start
+uint64 start_sequence

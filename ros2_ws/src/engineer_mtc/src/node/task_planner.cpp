@@ -8,7 +8,7 @@
 
 namespace engineer_mtc
 {
-ExecutionPlan TaskPlanner::plan(PlanRequest request, const geometry_msgs::msg::PoseStamped *fixed)
+ExecutionPlan TaskPlanner::plan(PlanRequest request)
 {
   feedback_.publishTrajectory(moveit_msgs::msg::DisplayTrajectory{});
   feedback_.clearPreview();
@@ -18,6 +18,6 @@ ExecutionPlan TaskPlanner::plan(PlanRequest request, const geometry_msgs::msg::P
   if (request == PlanRequest::Place)
     return place::PlacePlanner(node_, runtime_, feedback_, target_, solver).plan();
   return pick::PickPlanner(node_, runtime_, feedback_, target_, solver)
-      .plan(request == PlanRequest::Manual, fixed);
+      .plan(request == PlanRequest::Manual);
 }
 } // namespace engineer_mtc
