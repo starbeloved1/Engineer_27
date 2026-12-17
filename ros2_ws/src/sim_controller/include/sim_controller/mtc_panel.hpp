@@ -3,6 +3,8 @@
 class QComboBox;
 class QCheckBox;
 #include <engineer_msg/msg/icp_diagnostics.hpp>
+#include <engineer_msg/msg/recorder_status.hpp>
+#include <engineer_msg/msg/execution_diagnostics.hpp>
 #include <engineer_msg/msg/pick_diagnostics.hpp>
 
 #include <array>
@@ -82,6 +84,13 @@ private:
   rclcpp::Subscription<Queue>::SharedPtr queue_subscription_;
   Queue::ConstSharedPtr queue_;
   std::array<Diagnostics::ConstSharedPtr, 4> reports_;
+  using Recording = engineer_msg::msg::RecorderStatus;
+  using Execution = engineer_msg::msg::ExecutionDiagnostics;
+  rclcpp::Subscription<Recording>::SharedPtr recording_sub_;
+  rclcpp::Subscription<Execution>::SharedPtr execution_sub_;
+  std::chrono::steady_clock::time_point heartbeat_ = std::chrono::steady_clock::now();
+  QLabel *recording_;
+  QLabel *execution_;
   QLabel *progress_;
   QComboBox *selection_;
   QCheckBox *details_;

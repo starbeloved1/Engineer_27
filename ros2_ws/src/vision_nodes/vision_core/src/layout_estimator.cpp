@@ -32,7 +32,7 @@ bool number(MineralLayout& fit, const Projection& view)
   double best = 10, second = 10;
   for (int i = 0; i < 6; ++i)
   {
-    const Vec p = view.camera_from_base * fit.pose(i).translation();
+    const Vec p = view.camera_from_base * fit.modelPose(i).translation();
     if (p.z() <= 0)
       return false;
     const auto d = (p.hnormalized() - center.hnormalized()).eval();
@@ -51,7 +51,13 @@ bool number(MineralLayout& fit, const Projection& view)
   const int sign = facing > 0 ? 1 : -1;
   const auto old = fit;
   for (int i = 0; i < 6; ++i)
+  {
+    fit.indices[i] = old.indices[(top + sign * i + 6) % 6];
+    fit.counts[i] = old.counts[(top + sign * i + 6) % 6];
     fit.observed[i] = old.observed[(top + sign * i + 6) % 6];
+    fit.observed_positions[i] = old.observed_positions[(top + sign * i + 6) % 6];
+    fit.observed_axes[i] = old.observed_axes[(top + sign * i + 6) % 6];
+  }
   fit.station.linear().col(0) = old.station.linear() * radial(top);
   fit.station.linear().col(2) = sign * old.station.linear().col(2);
   fit.station.linear().col(1) = fit.station.linear().col(2).cross(fit.station.linear().col(0));
@@ -62,7 +68,7 @@ double distance(const MineralLayout& a, const MineralLayout& b)
 {
   double worst = 0;
   for (int i = 0; i < 6; ++i)
-    worst = std::max(worst, (a.pose(i).translation() - b.pose(i).translation()).norm());
+    worst = std::max(worst, (a.modelPose(i).translation() - b.modelPose(i).translation()).norm());
   return worst;
 }
 } // namespace
@@ -112,7 +118,7 @@ std::optional<MineralLayout> estimateLayout(const std::vector<MineralObservation
       for (int i = 0; i < count; ++i)
       {
         const auto& a = obs[ids[i]];
-        const auto slot = fit.pose(slots[i]);
+        const auto slot = fit.modelPose(slots[i]);
         const double e = (slot.translation() - a.position).norm();
         const double theta =
             std::acos(std::min(1., std::abs(slot.linear().col(2).dot(a.axis.normalized()))));
@@ -124,7 +130,14 @@ std::optional<MineralLayout> estimateLayout(const std::vector<MineralObservation
             *report = {"axis", fit.max_axis_deg};
           return;
         }
+        fit.indices[slots[i]] = ids[i];
+        fit.counts[slots[i]] = 1;
         fit.observed[slots[i]] = true;
+        fit.observed_positions[slots[i]] = a.position;
+        Vec axis = a.axis.normalized();
+        if (axis.dot(slot.linear().col(2)) < 0)
+          axis = -axis;
+        fit.observed_axes[slots[i]] = axis;
         fit.error += e * e;
         score += e * e / (cfg.residual * cfg.residual) + theta * theta / (angle * angle);
       }
@@ -210,6 +223,11 @@ std::optional<MineralLayout> LayoutWindow::push(const std::vector<MineralObserva
   frames_.push_back(*fit);
   MineralLayout fused;
   Matrix sum = Matrix::Zero();
+  std::array<Vec, 6> position_sum;
+  for (auto& p : position_sum) p.setZero();
+  std::array<size_t, 6> position_count{};
+  std::array<Vec, 6> axis_sum;
+  for (auto& axis : axis_sum) axis.setZero();
   for (const auto& f : frames_)
   {
     fused.radius += f.radius;
@@ -217,12 +235,34 @@ std::optional<MineralLayout> LayoutWindow::push(const std::vector<MineralObserva
     fused.station.translation() += f.station.translation();
     sum += f.station.linear();
     for (int i = 0; i < 6; ++i)
+    {
       fused.observed[i] |= f.observed[i];
+      if (f.observed_positions[i])
+      {
+        position_sum[i] += *f.observed_positions[i];
+        ++position_count[i];
+      }
+      if (f.observed_axes[i])
+      {
+        Vec axis = f.observed_axes[i]->normalized();
+        if (axis.dot(axis_sum[i]) < 0)
+          axis = -axis;
+        axis_sum[i] += axis;
+      }
+    }
   }
   fused.radius /= size();
   fused.error = std::sqrt(fused.error / size());
   fused.station.translation() /= size();
   fused.station.linear() = rotation(sum);
+  for (int i = 0; i < 6; ++i)
+  {
+    fused.counts[i] = position_count[i];
+    if (position_count[i])
+      fused.observed_positions[i] = position_sum[i] / position_count[i];
+    if (axis_sum[i].squaredNorm() > 1e-12)
+      fused.observed_axes[i] = axis_sum[i].normalized();
+  }
   return fused;
 }
 } // namespace vision_core

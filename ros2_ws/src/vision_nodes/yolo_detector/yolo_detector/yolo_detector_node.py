@@ -11,6 +11,7 @@ import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
+from engineer_msg.msg import VisionHealth
 from sensor_msgs.msg import CompressedImage, Image
 from std_srvs.srv import Trigger
 from vision_msgs.msg import Detection2D, Detection2DArray, ObjectHypothesisWithPose
@@ -89,6 +90,11 @@ class YoloDetector(Node):
         self.compressed_visualization_pub = self.create_publisher(
             CompressedImage, self.visualization_topic + "/compressed", 1)
         self.cloud_overlay = CloudOverlay(self)
+        self.health = self.create_publisher(VisionHealth, '/vision/yolo/health', 1)
+        self.since = time.monotonic()
+        self.frames = 0
+        self.image_stamp = None
+        self.create_timer(1., self.report_health)
         self.image_sub = self.create_subscription(
             Image, self.color_topic, self.image_callback, input_qos)
         self.roi_window_timer = self.create_timer(1.0 / 30.0, self.poll_manual_roi)
@@ -199,7 +205,20 @@ class YoloDetector(Node):
         except (CvBridgeError, cv2.error) as error:
             self.get_logger().error(f"检测叠框图像生成失败: {error}", throttle_duration_sec=5.0)
 
+    def report_health(self):
+        now = self.get_clock().now()
+        steady = time.monotonic()
+        age = ((now - self.image_stamp).nanoseconds / 1e9 if self.image_stamp else -1.)
+        msg = VisionHealth(source='yolo', streams=['color'], hz=[self.frames/(steady-self.since)],
+                           age_seconds=[age], ready=-.1 <= age <= 1.)
+        msg.header.stamp = now.to_msg()
+        self.health.publish(msg)
+        self.frames = 0
+        self.since = steady
+
     def image_callback(self, message: Image):
+        self.frames += 1
+        self.image_stamp = rclpy.time.Time.from_msg(message.header.stamp)
         now = time.monotonic()
         if (not self.use_manual_roi and self.locked_detections is not None
                 and self.last_locked_frame_at is not None

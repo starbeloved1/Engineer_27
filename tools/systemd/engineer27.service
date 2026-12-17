@@ -1,0 +1,22 @@
+[Unit]
+Description=Engineer_27 startup with config/1.json
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=jetson
+WorkingDirectory=/home/jetson/Engineer_27
+Environment=HOME=/home/jetson
+Environment=VIRTUAL_ENV=/home/jetson/venv
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/bin/bash /home/jetson/Engineer_27/run.sh --config /home/jetson/Engineer_27/config/1.json
+Restart=on-failure
+RestartSec=10
+KillMode=mixed
+KillSignal=SIGINT
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

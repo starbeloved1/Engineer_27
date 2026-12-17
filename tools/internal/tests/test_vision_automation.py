@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 import numpy as np
 import pytest
 import rclpy
-from engineer_msg.msg import PoseDetection, Keypoint2D, HardwareStatus, VisionFrame, VisionStatus
+from engineer_msg.msg import PoseDetection, Keypoint2D, HardwareStatus, VisionFrame, VisionStatus, VisionHealth
 from engineer_msg.srv import TargetLock
 from pose_detector.node import PoseDetectorNode
 from vision_manager.supervisor import VisionSupervisor, CHAINS
@@ -153,7 +153,19 @@ def test_supervisor_waits_for_exit_and_uses_latest_mode(ros):
             frame = VisionFrame(ready=True)
             frame.targets.header.stamp = node.get_clock().now().to_msg()
             node.detections(SimpleNamespace(header=frame.targets.header))
+            node.tick()
+            assert node.state == (2, VisionStatus.STARTING)
+            node.health(VisionHealth(header=frame.targets.header, ready=True))
+            node.tick()
             assert node.state == (2, VisionStatus.READY)
+            node.received -= 1.
+            node.tick()
+            node.hardware(HardwareStatus(mode=1, feedback_valid=False))
+            node.tick()
+            assert node.desired == 2 and not node.stop_started
+            node.last_health -= 3.
+            node.tick()
+            assert node.state == (2, VisionStatus.STARTING)
             switch(3)
             switch(1)
             switch(3)

@@ -71,7 +71,16 @@ public:
     const std::string phase = report_->approached ? "extract" : "approach";
     auto reject = [&](const std::string &why)
     {
-      report_->failure = phase + " " + why;
+      const auto start = from->getCurrentState().getGlobalLinkTransform(&link) * offset;
+      std::ostringstream detail;
+      detail << phase << " " << why << " requested_m=" << (target.translation()-start.translation()).norm();
+      if (path && path->getWayPointCount())
+      {
+        const auto last = path->getLastWayPoint().getGlobalLinkTransform(&link) * offset;
+        detail << " achieved_m=" << (last.translation()-start.translation()).norm()
+               << " last_xyz=" << last.translation().transpose();
+      }
+      report_->failure = detail.str();
       path.reset();
       return Result{false, report_->failure};
     };

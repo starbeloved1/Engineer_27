@@ -167,7 +167,7 @@ bool TargetProcessor::ready(uint8_t mode)
   std::lock_guard<std::mutex> lock(runtime_.input_mutex_);
   if (mode == 2)
   {
-    if (!detections_) return false;
+    if (!detections_ || std::chrono::steady_clock::now() > health_until_) return false;
     const double age = (node_.now() - rclcpp::Time(detections_->header.stamp)).seconds();
     return age >= -.1 && age <= pick_.settings.detection_max_age &&
            std::chrono::duration<double>(std::chrono::steady_clock::now() - detections_received_).count()
@@ -227,6 +227,17 @@ void TargetProcessor::release()
 
 void TargetProcessor::subscribePickDetections()
 {
+  using Health = engineer_msg::msg::VisionHealth;
+  health_sub_ = node_.create_subscription<Health>("/vision/icp/health", 1,
+      [this](Health::ConstSharedPtr message)
+      {
+        std::lock_guard<std::mutex> lock(runtime_.input_mutex_);
+        const double age = (node_.now() - rclcpp::Time(message->header.stamp)).seconds();
+        health_until_ = {};
+        if (message->ready && age >= -.1 && age < 2.)
+          health_until_ = std::chrono::steady_clock::now() +
+              std::chrono::milliseconds(static_cast<int>(1000 * (2. - std::max(age, 0.))));
+      });
   detection_sub_ = node_.create_subscription<vision_msgs::msg::Detection2DArray>(
       pick_.settings.detection_topic, rclcpp::QoS(1).reliable(),
       [this](vision_msgs::msg::Detection2DArray::ConstSharedPtr message)

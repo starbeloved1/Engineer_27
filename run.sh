@@ -13,9 +13,9 @@ usage() {
                [yolo_python:=FILE]
                [pose_config:=FILE] [pose_python:=FILE]
 默认读取 config/1.json，命令行参数覆盖 JSON 中的同名配置。
-debug=true 按配置选择模式和开关；debug=false 同时启动 MTC 和完整视觉流程，使用包内默认配置，RViz 由 use_rviz 控制。
+debug=true 按配置选择模式和开关；debug=false 同时启动 MTC 和视觉流程，两种模式均应用 JSON 配置覆盖。
 --config FILE 可选择其他 JSON；JSON 中的相对路径以该文件所在目录为基准。
-debug=true 时，parameters 中的节点参数会合并到 .cache/startup 下的启动配置。
+parameters 中的节点参数始终合并到 .cache/startup 下的启动配置。
 默认 mtc：启动硬件控制、MoveIt、engineer_mtc 和任务 RViz；启动不自动执行运动。
 serial_driver/config/serial_driver.yaml 的 use_mock_hardware 选择模拟(true)/真实串口(false)。
 机械臂 RViz 由 use_rviz 控制，未配置时读取 sim_controller/config/sim_controller.yaml。
@@ -207,7 +207,7 @@ if [[ -x ros2_ws/install/diagnostic_recorder/lib/diagnostic_recorder/recorder ]]
   owner_pid=$$
   (
     for fd in "${pipeline_lock_fds[@]}"; do exec {fd}>&-; done
-    exec setsid env --default-signal=INT,QUIT,TERM /usr/bin/python3 -m diagnostic_recorder.recorder \
+    exec setsid env --default-signal=INT,QUIT,TERM /usr/bin/python3 -m diagnostic_recorder.watchdog \
       --owner "$owner_pid" --config "$startup_config" "${launch_arguments[@]}"
   ) </dev/null >>".cache/diagnostic_${ROS_DOMAIN_ID}.log" 2>&1 &
 else
@@ -220,7 +220,8 @@ if [[ "$mode" == vision || "$debug" == false ]]; then
     start_launch camera_driver camera_driver.launch.py "${camera_arguments[@]}"
   fi
   if [[ "$debug" == false ]]; then
-    start_launch vision_manager supervisor.launch.py
+    start_launch vision_manager supervisor.launch.py "${detector_arguments[@]}" "${pose_arguments[@]}" \
+      "start_detector:=$start_detector" "start_icp:=$start_icp"
   elif [[ "$start_detector" == true ]]; then
     start_launch yolo_detector yolo_detector.launch.py "${detector_arguments[@]}"
     if [[ "$start_icp" == true ]]; then

@@ -192,6 +192,37 @@ IcpRegistrationNode::IcpRegistrationNode(const rclcpp::NodeOptions& options)
       max_data_age_ <= 0 || log_every_n_ < 0 || layout_.minimum < 3 || layout_.minimum > 6 ||
       layout_.residual <= 0 || layout_.stability <= 0 || layout_.axis_deg <= 0 || layout_.axis_deg >= 90)
     throw std::invalid_argument("迭代数、点数、距离、框收缩、分数、超时或六矿布局参数无效");
+  position_weight_ = declare_parameter<double>("observed_position_weight", 1.);
+  if (!(position_weight_ >= 0. && position_weight_ <= 1.))
+    throw std::invalid_argument("observed_position_weight 必须在 [0,1]");
+  health_pub_ = create_publisher<Health>("/vision/icp/health", 1);
+  health_timer_ = create_wall_timer(std::chrono::milliseconds(500), [this] {
+    Health h;
+    h.header.stamp = now();
+    h.source = "icp";
+    const double dt = ms(health_start_) / 1000.;
+    health_start_ = Clock::now();
+    auto age = [this](const auto& stamp) {
+      return rclcpp::Time(stamp).nanoseconds() ? (now() - rclcpp::Time(stamp)).seconds() : -1.;
+    };
+    {
+      std::lock_guard<std::mutex> lock(detections_mutex_);
+      h.streams = {"cloud", "detections", "registration"};
+      h.hz = {clouds_/dt, detections_count_/dt, outputs_/dt};
+      h.age_seconds = {age(cloud_stamp_), detections_ ? age(detections_->header.stamp) : -1.,
+                       age(output_stamp_)};
+      clouds_ = detections_count_ = outputs_ = 0;
+      if (models_.empty() || models_.front()->cloud().empty()) h.reason = "model";
+      else if (camera_frame_.empty() || !(camera_k_(0,0)>0 && camera_k_(1,1)>0 && camera_k_(2,2)>0))
+        h.reason = "intrinsics";
+      else if (!fresh(cloud_stamp_) || h.age_seconds[0] == -1.) h.reason = "cloud";
+      else if (!detections_ || !fresh(detections_->header.stamp) ||
+               detections_->header.frame_id != camera_frame_) h.reason = "detections";
+    }
+    h.ready = h.reason.empty();
+    h.tf_failures = tf_failures_;
+    health_pub_->publish(h);
+  });
   diagnostics_pub_ = create_publisher<Diagnostics>(pose_topic + "/diagnostics",
       rclcpp::QoS(1).reliable().transient_local());
   layout_pub_ = create_publisher<Layout>(pose_topic + "/layout", 1);
@@ -230,6 +261,7 @@ IcpRegistrationNode::IcpRegistrationNode(const rclcpp::NodeOptions& options)
       [this](vision_msgs::msg::Detection2DArray::ConstSharedPtr message)
       {
         std::lock_guard<std::mutex> lock(detections_mutex_);
+        ++detections_count_;
         detections_ = message;
       }, detection_options);
   source_sub_ = create_subscription<sensor_msgs::msg::PointCloud2>(
@@ -316,10 +348,13 @@ void IcpRegistrationNode::processLayout(const geometry_msgs::msg::PoseArray& raw
                                         const Eigen::Isometry3d& to_base, const Projection& view,
                                         Diagnostics& diagnostics)
 {
+  diagnostics.layout_frame = base_frame_;
+  diagnostics.observed_position_weight = position_weight_;
   std::vector<MineralObservation> observations;
   for (const auto& pose : raw.poses)
   {
     const Eigen::Matrix4d m = to_base.matrix() * transformFromPose(pose).cast<double>();
+    diagnostics.raw_poses.push_back(poseFromTransform(m.cast<float>()));
     observations.push_back({m.block<3,1>(0,3), m.block<3,1>(0,2)});
   }
   LayoutDiagnostics report;
@@ -331,6 +366,32 @@ void IcpRegistrationNode::processLayout(const geometry_msgs::msg::PoseArray& raw
   diagnostics.samples = window_.size();
   diagnostics.max_axis_deg = report.max_axis_deg;
   if (!fit) return;
+  auto describe = [&](const MineralLayout& layout, auto& slots) {
+    for (int i = 0; i < 6; ++i)
+    {
+      auto& slot = slots.emplace_back();
+      slot.slot = i;
+      slot.raw_index = layout.indices[i];
+      slot.observed = layout.observed[i];
+      slot.sample_count = layout.counts[i];
+      slot.model = poseFromTransform(layout.modelPose(i).matrix().cast<float>());
+      slot.output = poseFromTransform(layout.pose(i, position_weight_).matrix().cast<float>());
+      if (slot.observed)
+      {
+        const auto& p = *layout.observed_positions[i];
+        const auto& z = *layout.observed_axes[i];
+        slot.observed_position.x = p.x();
+        slot.observed_position.y = p.y();
+        slot.observed_position.z = p.z();
+        slot.observed_axis.x = z.x();
+        slot.observed_axis.y = z.y();
+        slot.observed_axis.z = z.z();
+        slot.flipped = slot.raw_index >= 0 && observations.at(slot.raw_index).axis.dot(z) < 0;
+      }
+    }
+  };
+  describe(window_.last(), diagnostics.frame_slots);
+  describe(*fit, diagnostics.fused_slots);
   diagnostics.layout_fitted = true;
   diagnostics.radius = fit->radius;
   diagnostics.fitting_error = fit->error;
@@ -346,7 +407,7 @@ void IcpRegistrationNode::processLayout(const geometry_msgs::msg::PoseArray& raw
   msg.station_pose = poseFromTransform(fit->station.matrix().cast<float>());
   msg.observed = fit->observed;
   msg.observation_count = std::count(msg.observed.begin(),msg.observed.end(),true);
-  for (int i=0;i<6;++i) msg.poses[i] = poseFromTransform(fit->pose(i).matrix().cast<float>());
+  for (int i=0;i<6;++i) msg.poses[i] = diagnostics.fused_slots[i].output;
   std::lock_guard<std::mutex> lock(detections_mutex_);
   if (detections_ && capture(*detections_).token==token_ && fresh(msg.header.stamp))
     layout_pub_->publish(msg);
@@ -354,6 +415,9 @@ void IcpRegistrationNode::processLayout(const geometry_msgs::msg::PoseArray& raw
 
 void IcpRegistrationNode::receiveCloud(const sensor_msgs::msg::PointCloud2::ConstSharedPtr& message)
 {
+  ++clouds_;
+  cloud_stamp_ = (message->data.empty() || message->header.frame_id.empty()) ?
+      builtin_interfaces::msg::Time{} : message->header.stamp;
   auto header = message->header;
   if (!target_frame_.empty())
     header.frame_id = target_frame_;
@@ -374,7 +438,7 @@ void IcpRegistrationNode::receiveCloud(const sensor_msgs::msg::PointCloud2::Cons
     frame_count_=0;
   }
   // 空闲时仅保留检测／相机接收，不转换点云或运行 SOR、PCA、ICP。
-  // 解锁后清除上轮输出；mode 2 的就绪由 YOLO 消息时效决定。
+  // 解锁后清除上轮输出；mode 2 的就绪独立于配准结果。
   if (!token)
   {
     if (output_active_ || last_input_) publishEmpty(header);
@@ -390,6 +454,11 @@ void IcpRegistrationNode::receiveCloud(const sensor_msgs::msg::PointCloud2::Cons
   diagnostics.reason = "ok";
   auto reportFrame = [&] {
     diagnostics.frame_ms = ms(frame_start);
+    if (!diagnostics.raw_poses.empty() || diagnostics.reason == "ok")
+    {
+      ++outputs_;
+      output_stamp_ = header.stamp;
+    }
     diagnostics_pub_->publish(diagnostics);
   };
   auto failed = [&](const char* reason, const std::string& detail = {}) {
@@ -489,6 +558,7 @@ void IcpRegistrationNode::receiveCloud(const sensor_msgs::msg::PointCloud2::Cons
   }
   catch (const tf2::TransformException& error)
   {
+    ++tf_failures_;
     RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "投影或输出坐标系 TF 不可用: %s",
                          error.what());
     failed("projection_tf", error.what());
@@ -745,6 +815,7 @@ void IcpRegistrationNode::receiveCloud(const sensor_msgs::msg::PointCloud2::Cons
   }
   catch (const tf2::TransformException &error)
   {
+    ++tf_failures_;
     diagnostics.reason = "base_tf";
     diagnostics.detail = error.what();
     frame.roi_ids.clear();

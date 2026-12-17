@@ -67,6 +67,8 @@ MtcNode::MtcNode(const rclcpp::NodeOptions &options) : Node("engineer_mtc", opti
   runtime_.tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*runtime_.tf_buffer_);
   const auto qos = rclcpp::QoS(1).reliable().transient_local();
   runtime_.status_pub_ = create_publisher<Status>("~/task_status", qos);
+  runtime_.execution_pub_ = create_publisher<engineer_msg::msg::ExecutionDiagnostics>(
+      "~/execution_diagnostics", 16);
   runtime_.diagnostics_pub_ = create_publisher<engineer_msg::msg::PickDiagnostics>("~/pick_diagnostics", qos);
   runtime_.stage_pub_ = create_publisher<std_msgs::msg::UInt8>("~/task_stage", qos);
   runtime_.gripper_pub_ = create_publisher<std_msgs::msg::Bool>("/gripper_close", qos);

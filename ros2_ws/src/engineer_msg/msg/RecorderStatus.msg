@@ -1,0 +1,9 @@
+std_msgs/Header header
+bool enabled
+bool recording
+string batch
+string current_task
+uint64 dropped_events
+uint32 queue_size
+uint64 last_write_ns
+string error

@@ -1,11 +1,27 @@
 """Accumulate snapshots, never sum cumulative planning counters."""
 from collections import Counter
+from .tracking import stamp_ns
 from statistics import fmean
 
 
 def update(summary, kind, data, stamp):
     if kind == 'status':
         phase = data['phase']
+        if 'end_ns' in summary and phase in (5, 6, 7):
+            return
+        event = stamp_ns(data['header']) if 'header' in data else stamp
+        timeline = summary.setdefault('timeline', [])
+        if not timeline or timeline[-1]['phase'] != phase or timeline[-1]['stage'] != data['stage'] or timeline[-1]['pick'] != data['pick_index']:
+            if timeline:
+                prev = timeline[-1]
+                seconds = (event-prev['ns']) / 1e9
+                prev['seconds'] = seconds
+                key = {10: 'storage_wait_s', 2: 'manual_wait_s', 4: 'manual_wait_s'}.get(prev['phase'])
+                if key and (key != 'manual_wait_s' or not data['automatic']):
+                    summary[key] = summary.get(key, 0.) + seconds
+            timeline.append(dict(phase=phase, stage=data['stage'], pick=data['pick_index'], ns=event))
+        if phase in (5, 6, 7):
+            summary['total_s'] = (event-timeline[0]['ns']) / 1e9
         if 'task_id' not in summary:
             name = {1: 'pick', 2: 'place', 3: 'exchange'}.get(data['task_type'], 'unknown')
             summary.update(task_id=data['task_id'], vision_token=data['vision_token'],
@@ -28,6 +44,30 @@ def update(summary, kind, data, stamp):
         else:
             summary['last_active'] = {8: 'vision', 9: 'vision', 1: 'planning', 3: 'execution',
                                       10: 'storage'}.get(phase, 'other')
+    elif kind == 'hardware' and data.get('storage_round') in (1, 2):
+        key = str(data['storage_round'])
+        row = summary.setdefault('handoffs', {}).setdefault(key, {})
+        event = stamp_ns(data['header']) if 'header' in data else stamp
+        for field in ('pick_done', 'store_done'):
+            if data.get(field) == data['storage_round']:
+                row.setdefault(field + '_ns', event)
+        if 'store_done_ns' in row and 'pick_done_ns' in row:
+            row['handshake_s'] = (row['store_done_ns']-row['pick_done_ns'])/1e9
+    elif kind == 'execution':
+        rows = summary.setdefault('execution', [])
+        start = stamp_ns(data['header'])
+        end = start + round(data['elapsed_seconds'] * 1e9)
+        row = dict(data, start_ns=start, end_ns=end)
+        del row['header']
+        for key, a, b in [('accept_s', 'sent_seconds', 'accepted_seconds'),
+                          ('action_s', 'accepted_seconds', 'result_seconds'),
+                          ('confirm_s', 'result_seconds', 'elapsed_seconds')]:
+            row[key] = data[b]-data[a] if min(data[b], data[a]) >= 0 else None
+        if rows:
+            row['gap_s'] = (start-rows[-1]['end_ns']) / 1e9
+        rows.append(row)
+        summary['execution_s'] = sum(r['elapsed_seconds'] for r in rows)
+        summary['planned_s'] = sum(r['planned_seconds'] for r in rows)
     elif kind == 'icp':
         update_icp(summary.setdefault('vision', {}), data)
     elif kind == 'layout':
@@ -58,6 +98,14 @@ def update(summary, kind, data, stamp):
                 p['pick_index'] <= data['current_pick']) for p in plans),
             replan_count=len(retried),
             replan_reasons=[p['invalidation_reason'] for p in retried])
+
+    if kind in ('status', 'execution') and summary.get('timeline') and summary.get('execution'):
+        origin = summary['timeline'][0]['ns']
+        for row in summary['execution']:
+            if row['sent_seconds'] >= 0:
+                summary.setdefault('first_send_s', (row['start_ns']-origin)/1e9 + row['sent_seconds'])
+            if row['pick_index'] == 3 and row['stage'] == 3 and row['confirmed']:
+                summary['third_extraction_s'] = (row['end_ns']-origin)/1e9
 
 
 def aggregate(tasks):

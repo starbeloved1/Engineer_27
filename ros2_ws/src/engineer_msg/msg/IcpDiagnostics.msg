@@ -17,3 +17,10 @@ bool[6] observed
 float64 radius
 float64 fitting_error
 float64 max_axis_deg
+
+# Frame and fused layout in the base frame, before and after position weighting.
+string layout_frame
+float64 observed_position_weight
+geometry_msgs/Pose[] raw_poses
+LayoutObservation[] frame_slots
+LayoutObservation[] fused_slots

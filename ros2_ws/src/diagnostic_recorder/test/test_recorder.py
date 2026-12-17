@@ -102,3 +102,55 @@ def test_planning_attempts_and_queue(tmp_path):
     assert task['replan_reasons'] == ['start mismatch']
     assert load(folder/'candidates_2_1.json')['paths'][0]['selected']
     assert not (folder/'candidates_2_2.json').exists()
+
+
+def test_stage_timeline_and_terminal_links(tmp_path):
+    batch = Batch(tmp_path, dict(max_storage_mb=500))
+    batch.record('status', status(12, 2), 10**9)
+    batch.record('status', status(12, 3), 3*10**9)
+    batch.record('status', status(12, 10), 5*10**9)
+    batch.record('status', status(12, 5), 6*10**9)
+    batch.record('status', status(12, 5), 9*10**9)
+    batch.record('execution', dict(vision_token=12, pick_index=3, stage=3, confirmed=True,
+                                    header={'stamp': dict(sec=3, nanosec=0)}, planned_seconds=1.,
+                                    elapsed_seconds=2., sent_seconds=.1, accepted_seconds=.2,
+                                    result_seconds=1.9), 10*10**9)
+    batch.record('status', status(13, 9), 11*10**9)
+    batch.record('status', status(13, 7), 12*10**9)
+    batch.finish(0)
+    task = load(tmp_path/'latest_success/summary.json')
+    assert task['total_s'] == 5 and task['end_ns'] == 6*10**9
+    assert task['manual_wait_s'] == 2 and task['storage_wait_s'] == 1
+    assert task['first_send_s'] == 2.1 and task['third_extraction_s'] == 4
+    assert (tmp_path/'latest_task').resolve() == (tmp_path/'latest_failure').resolve()
+    assert load(tmp_path/'latest_failure/summary.json')['result'] == 'canceled'
+
+
+def test_tracking_matches_time_and_name():
+    from diagnostic_recorder.tracking import Tracking
+    t = Tracking()
+    t.samples.extend([(1, {'joint': (9., None, 5.)}),
+                      (10**9, {'joint': (.2, 0., .1)}),
+                      (2*10**9, {'joint': (.1, 0., .6)})])
+    row = t.match(dict(header={'stamp': dict(sec=1, nanosec=0)}, elapsed_seconds=1.,
+                       segments=[dict(joint_names=['missing', 'joint'])]))
+    assert row['missing']['peak_error'] is None
+    assert row['joint']['peak_error'] == .2
+    assert row['joint']['position_delta_peak_per_s'] == .5
+
+
+def test_recovery_ignores_republished_terminal(tmp_path):
+    marker = tmp_path/'active'
+    first = Batch(tmp_path, dict(max_storage_mb=500))
+    first.recover(marker)
+    first.record('status', status(123, 3), 1)
+    first.flush(0)
+    first.lock.close()
+    second = Batch(tmp_path, dict(max_storage_mb=500))
+    second.recover(marker)
+    second.record('status', status(123, 5), 2)
+    second.finish(0)
+    assert load(first.path/'summary.json')['results'] == {'interrupted': 1}
+    assert load(second.path/'summary.json')['tasks'] == 0
+    assert not (tmp_path/'latest_success').exists()
+    assert (second.path/'unmatched_terminal.jsonl').exists()

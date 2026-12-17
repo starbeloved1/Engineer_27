@@ -51,8 +51,6 @@ class Session:
             yield
 
     def register(self):
-        if not self.options['enabled']:
-            return False
         with self.guard():
             if self.owner:
                 key = identity(self.owner)
@@ -78,6 +76,5 @@ class Session:
                     send('launch', entry)
                     self.reported.add(path.name)
             if not live and self.owner:
-                self.lock.close()
                 return False
             return True

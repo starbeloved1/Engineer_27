@@ -31,6 +31,8 @@ public:
   bool removePreview();
   /// 返回目标矿是否已附着到机器人。
   bool attached();
+  /// 新一轮取矿按空手开始，同步删除活动矿的附着及世界模型。
+  void clearActive();
   void releaseStored(const std::string &tip);
   /// 返回场景中是否存在给定 ID 的已存矿。
   bool stored(const std::string &id);

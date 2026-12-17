@@ -60,7 +60,7 @@ Jetson 运行 `./run.sh mode:=mtc use_rviz:=false`，Ubuntu 22.04 电脑运行 `
 
 `debug: true` 时，`mode` 选择 `mtc`、`vision` 或 `pose`。`use_rviz` 控制机械臂 RViz，四个 `start_*` 开关用于视觉模式。`start_icp` 在取矿视觉的 `start_detector` 开启时生效；兑矿 `pose` 模式的 `start_detector` 同时控制检测与 PnP，`start_icp` 不使用。省略 `debug` 时默认开启。
 
-`debug: false` 时，常驻硬件控制、MoveIt、MTC、共享相机、视觉监督器、Foxglove Bridge 和录像节点，RViz 仍由 `use_rviz` 控制。此时使用各包默认 YAML 和节点默认解释器，其余 JSON 启动字段及其命令行覆盖跳过。录像是否保存视频由相机 YAML 的 `video` 控制，硬件选择由串口 YAML 的 `use_mock_hardware` 控制，运动由 MTC 的 `execute` 或 `start` 服务触发。
+`debug: false` 同时启动硬件控制、MoveIt、MTC 与视觉监督器。共享相机、检测、ICP、Bridge 和 RViz 沿用启动开关。组合启动也会应用 JSON，启动前请核对有效配置中的 `use_mock_hardware`、`execution.automatic` 和 `pick.multi_target`。仓库的 [systemd 示例](tools/systemd/engineer27.service) 沿用指定 JSON 的启动模式，默认 1.json 为独立视觉。示例未安装，部署时需按车端路径、解释器和实际入口调整。
 
 录像作为旁路进程运行：录像节点或其 launch 退出时只停止录制，不触发主链路停机。相机、检测、解算及运动相关核心进程仍按原规则监测，任一核心 launch 退出时统一关闭整套系统。用户按 Ctrl+C 时也会统一关闭录像，让节点正常释放视频文件。该规则同时适用于 `vision`、`pose` 和 `debug:false` 比赛组合；关闭全部核心启动开关、仅运行录像时，启动器随录像进程自身结束。
 
@@ -114,17 +114,17 @@ MTC 参数现按 `robot`（模型、工具及公共运动缩放）、`scene`（�
 
 机器人、场景资源和目标订阅／采样配置在启动时固定；动作参数由对应 planner 每次规划时读取，已生成的计划保留当时的参数。
 
-`debug: true` 时，启动脚本先读取包内 YAML，再合并显式配置文件，最后应用 `parameters`。合并结果保存在 `.cache/startup/`，并通过现有 launch 参数传给节点。设置为 `null` 或移除某个参数即可沿用基础配置。字段名称和类型按基础 YAML 校验，距离单位沿用原参数定义。
+两种启动模式下，启动脚本先读取包内 YAML，再合并显式配置文件，最后应用 `parameters`。合并结果保存在 `.cache/startup/`，并通过现有 launch 参数传给节点。设置为 `null` 或移除某个参数即可沿用基础配置。字段名称和类型按基础 YAML 校验，距离单位沿用原参数定义。
 
 `mock_mode` 仅在模拟硬件下生效，1 为手动，2 为自动取矿，3 为兑矿抓柱。`execution.mode` 可选 `auto` 或 `step`。
 
-修改后重新运行 `./run.sh` 生效。`debug: false` 时使用包内比赛配置，跳过 `parameters` 覆盖。
+修改后重新运行 `./run.sh` 生效。构建可用 `./build.sh -j4` 指定单包编译并发，已安装 ccache 时自动启用。
 
 ## 单目标任务与视觉切换
 
-比赛入口 `./run.sh debug:=false` 使用包内 YAML。视觉监督器订阅 `/serial_driver/status`，mode 2 加载 YOLO、模型点云与 ICP，mode 3 加载关键点检测与 PnP，mode 1 或反馈失效时关闭业务视觉。切换时先等旧进程退出，保留共享相机、录像和控制节点。切换本身不会触发运动。独立调试的 `vision`、`pose` 模式仍直接启动指定视觉。
+比赛入口 `./run.sh debug:=false` 读取同一套配置。视觉监督器订阅 `/serial_driver/status`，mode 2 加载 YOLO、模型点云与 ICP，mode 3 加载关键点检测与 PnP，收到有效 mode 1 才按模式关闭业务视觉。反馈中断、过期或故障时保留当前视觉组，硬件控制与任务中断检查仍生效。切换时先等旧进程退出，保留共享相机、录像和控制节点。切换本身不会触发运动。独立调试的 `vision`、`pose` 模式仍直接启动指定视觉。
 
-`/vision_supervisor/status` 报告 STOPPED、STARTING、READY 或 FAILED。取矿 mode 2 以 YOLO 检测消息采集年龄和接收间隔不超过 1 秒判断就绪（`pick.detection_topic` 默认 `/vision/yolo/detections`、`pick.detection_max_age` 默认 1.0），可暂时没有检测框，不等待 ICP 位姿；比赛视觉监督器同样使用 1 秒 YOLO 时效。兑矿 mode 3 仍按原视觉业务帧判断就绪。切换期间和模型尚未就绪时拒绝任务，就绪后重新发指令。模拟与真实硬件共用模式反馈，自动任务还要求发送使能 `tx_enabled` 和有效控制权。
+`/vision_supervisor/status` 报告 STOPPED、STARTING、READY 或 FAILED。取矿 mode 2 以 YOLO 检测消息采集年龄和接收间隔不超过 1 秒判断就绪（`pick.detection_topic` 默认 `/vision/yolo/detections`、`pick.detection_max_age` 默认 1.0），可暂时没有检测框，不等待 ICP 位姿；同时要求近期的 `/vision/icp/health` 就绪，检查模型、内参、点云与检测输入。锁框前不运行 ICP。兑矿 mode 3 仍按原视觉业务帧判断就绪。切换期间和模型尚未就绪时拒绝任务，就绪后重新发指令。模拟与真实硬件共用模式反馈，自动任务还要求发送使能 `tx_enabled` 和有效控制权。
 
 | 启动时的 execution.automatic | 入口与流程 |
 | --- | --- |
@@ -165,7 +165,7 @@ ROI 日志中的 `rmse` 为内点均方根误差，`capped` 为截断误差，�
 
 `target_frame` 控制调试位姿、点云和物体 TF 的参考系。取矿业务统一由 `base_frame` 指定，替代旧的 `layout_frame`，需与 MTC 的 `robot.base_frame` 一致。单独启动视觉缺少手眼 TF 时仍可查看相机系调试输出，业务帧不就绪，不以最新变换替代采集时刻的变换。多矿采集时 `/session` 只传代次和就绪状态，位姿走 `/layout`。快照解锁后到任务结束前，MTC 不累计空闲预览样本。
 
-默认 `max_range=1.0` m，`max_data_age` 和 `pick.max_target_age` 均为 2 秒，叠加时效 1.5 秒。五帧采集默认共用 5 秒，`config/1.json` 使用现场 10 秒对照配置。采样时限独立于每颗矿的规划预算。
+默认 `max_range=1.0` m，`max_data_age` 和 `pick.max_target_age` 均为 2 秒，叠加时效 1.5 秒。五帧采集默认共用 5 秒，`config/1.json` 同样使用 5 秒。采样时限独立于每颗矿的规划预算。
 
 ## 手动与自动三矿
 
@@ -177,7 +177,7 @@ ROI 日志中的 `rmse` 为内点均方根误差，`capped` 为截断误差，�
 | false | auto | 整轮点一次「规划」，每矿点一次「执行」，连续完成该矿的三个阶段 |
 | true | 忽略 | 点一次「启动」跑完整轮 |
 
-手动模式下，「规划」采集一次六矿快照并规划第一矿。前两矿拔离成功立即自动请求存矿，无需额外点击。存矿完成、场景解除附着、控制器交还并收到新关节反馈后，自动规划下一矿。面板再次显示「规划就绪」后，可重播当前矿轨迹，点「执行」才开始下一矿。第三矿拔离即成功，保持附着。取消结束整轮。
+手动模式下，「规划」采集一次六矿快照并规划第一矿。前两矿拔离成功立即自动请求存矿，无需额外点击。存矿完成、场景解除附着、控制器交还并收到新关节反馈后，自动规划下一矿。面板再次显示「规划就绪」后，可重播当前矿轨迹，点「执行」才开始下一矿。第三矿拔离即成功，保持附着。取消结束整轮。新一轮取矿 plan/start 约定实际空手，先清理上一轮的活动矿场景，不会松爪。
 
 RViz 面板的规划诊断来自 [PickDiagnostics](ros2_ws/src/engineer_msg/msg/PickDiagnostics.msg)。可执行 `ros2 topic echo /engineer_mtc/pick_diagnostics` 查看完整计数、关节行程、预抓取绕行比和分段时间。取矿沿用宽松碰撞许可，后续任务起点使用相同许可。相对跳变倍率 2.5 和单关节步长上限 10° 在原始笛卡尔 IK 序列上检查。以上配置没有验证真实机械限位、邻矿或自碰撞。
 
@@ -190,7 +190,7 @@ RViz 面板的规划诊断来自 [PickDiagnostics](ros2_ws/src/engineer_msg/msg/
 ./run.sh --config config/multi_pick_step.json mode:=vision
 ```
 
-待视觉就绪后，在「MTC 控制」面板点「规划」。如需每矿连续执行，将同一配置中的 `execution.mode` 改成 `auto` 并重启。保持 `debug: true`，比赛入口会忽略 JSON 参数覆盖。
+待视觉就绪后，在「MTC 控制」面板点「规划」。如需每矿连续执行，将同一配置中的 `execution.mode` 改成 `auto` 并重启。两个独立终端保持 `debug: true`。
 
 ### 无相机离线验证
 
@@ -213,7 +213,7 @@ python3 tools/internal/tests/multi_pick_smoke.py cloud
 ./run.sh --config config/multi_pick.json mode:=vision
 ```
 
-待视觉就绪，在 RViz 选择启动，或在已加载工作区和 `tools/internal/ros_env.sh` 的终端调用 `ros2 service call /engineer_mtc/start std_srvs/srv/Trigger '{}'`。不要用 `debug:=false` 加载这个示例，比赛模式会跳过 JSON 参数覆盖。
+待视觉就绪，在 RViz 选择启动，或在已加载工作区和 `tools/internal/ros_env.sh` 的终端调用 `ros2 service call /engineer_mtc/start std_srvs/srv/Trigger '{}'`。组合启动时只运行一次，避免重复启动。
 
 - `pick.multi_target=true` 和 `execution.automatic=true` 启用三矿。`pick.pick_order` 是三个不同的 0～5 编号，默认 `[1, 2, 4]`。初始画面上方为 0，顺时针编号。底盘与资源站整轮保持相对静止。
 - `TargetLock` 的 `layout` 和 `samples` 指定采集类型和帧数。多矿锁框后使用新点云，依据采集时间的手眼 TF 在 `base_link` 拟合正六边形。中心和半径按三维位置求解，轴线用于匹配验收，矿 +Z 统一朝内。局部 X 沿背向相机的平面法向。默认至少 3 个有效观测、5 帧融合、5 秒采样预算。非零 `hexagon_nominal_radius` 指中心至矿腰部原点的实际距离（米），0 表示估计。原二维后处理开关已移除。

@@ -2,6 +2,7 @@
 #include "engineer_mtc/node/mtc_feedback.hpp"
 #include "engineer_mtc/shared/trajectory_limits.hpp"
 #include <cmath>
+#include "engineer_mtc/node/execution_metrics.hpp"
 #include <map>
 #include <optional>
 
@@ -161,6 +162,7 @@ void TaskExecutor::executeStage(ExecutionPlan &plan, StageProgress &progress)
   if (runtime_.session.cancel_requested || !rclcpp::ok())
     throw std::runtime_error("执行已取消");
   const auto index = plan.next_stage;
+  ExecutionMetrics metrics(runtime_, plan, node_.now());
   checkStart(plan.stages[index].solution);
   feedback_.setStatus(Status::EXECUTING, index + 1, "执行本阶段，等待控制器及场景反馈");
   // 只备份实际场景，正常许可变化由阶段解内的节点执行。
@@ -178,6 +180,7 @@ void TaskExecutor::executeStage(ExecutionPlan &plan, StageProgress &progress)
     if (auto node = weak.lock(); node && handle && runtime->session.cancel_requested)
       runtime->execute_client_->async_cancel_goal(handle);
   };
+  metrics.data.sent_seconds = metrics.elapsed();
   auto accepted = runtime_.execute_client_->async_send_goal(goal, options);
   const auto accept_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
   while (accepted.wait_for(std::chrono::milliseconds(50)) != std::future_status::ready)
@@ -188,6 +191,7 @@ void TaskExecutor::executeStage(ExecutionPlan &plan, StageProgress &progress)
       throw std::runtime_error("执行服务未确认接收，需检查实际动作状态");
     }
   auto handle = accepted.get();
+  if (handle) metrics.data.accepted_seconds = metrics.elapsed();
   if (!handle)
     throw std::runtime_error("执行请求被 MoveIt 拒绝");
   {
@@ -233,6 +237,7 @@ void TaskExecutor::executeStage(ExecutionPlan &plan, StageProgress &progress)
     }
   }
   const auto completed = result.get();
+  metrics.data.result_seconds = metrics.elapsed();
   {
     std::lock_guard<std::mutex> l(runtime_.goal_mutex_);
     runtime_.active_goal_.reset();
@@ -252,7 +257,7 @@ void TaskExecutor::executeStage(ExecutionPlan &plan, StageProgress &progress)
   {
     if (plan.policy->stageConfirmed(index))
     {
-      confirmed = true;
+      metrics.data.confirmed = confirmed = true;
       break;
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(50));

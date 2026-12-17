@@ -1,4 +1,5 @@
 #pragma once
+#include <engineer_msg/msg/vision_health.hpp>
 #include <engineer_msg/msg/icp_diagnostics.hpp>
 #include <engineer_msg/msg/vision_frame.hpp>
 
@@ -41,6 +42,13 @@ class IcpRegistrationNode : public rclcpp::Node
   vision_core::LayoutWindow window_;
   vision_core::LayoutSettings layout_;
   std::string base_frame_;
+  using Health = engineer_msg::msg::VisionHealth;
+  rclcpp::Publisher<Health>::SharedPtr health_pub_;
+  rclcpp::TimerBase::SharedPtr health_timer_;
+  std::chrono::steady_clock::time_point health_start_ = std::chrono::steady_clock::now();
+  builtin_interfaces::msg::Time cloud_stamp_, output_stamp_;
+  uint64_t clouds_ = 0, detections_count_ = 0, outputs_ = 0, tf_failures_ = 0;
+  double position_weight_ = 1.;
   rclcpp::Publisher<Diagnostics>::SharedPtr diagnostics_pub_;
   rclcpp::Publisher<Layout>::SharedPtr layout_pub_;
   std::string target_frame_, camera_frame_;

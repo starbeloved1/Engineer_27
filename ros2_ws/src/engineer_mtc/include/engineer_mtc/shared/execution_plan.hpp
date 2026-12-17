@@ -44,6 +44,7 @@ struct ExecutionPlan
   std::vector<ExecutionStage> stages;
   std::unique_ptr<ExecutionPolicy> policy;
   moveit_msgs::msg::DisplayTrajectory preview;
+  uint32_t plan_attempt = 1;
   size_t next_stage = 0;
 };
 

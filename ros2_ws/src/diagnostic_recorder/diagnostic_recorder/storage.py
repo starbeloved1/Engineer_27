@@ -1,5 +1,6 @@
 """One writer thread owns all task state and filesystem writes."""
 import fcntl
+import hashlib
 import json
 import math
 import os
@@ -64,6 +65,10 @@ def prune(root, limit):
                     continue
                 shutil.rmtree(folder)
                 total -= size
+        for key in ('latest_task', 'latest_success', 'latest_failure'):
+            link = root/key
+            if link.is_symlink() and not link.exists():
+                link.unlink(missing_ok=True)
 
 
 def git(root, *args):
@@ -71,6 +76,19 @@ def git(root, *args):
         return subprocess.check_output(['git', *args], cwd=root, text=True,
                                        stderr=subprocess.DEVNULL, timeout=3).strip()
     except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def fingerprint(path):
+    path = Path(path)
+    try:
+        stat = path.stat()
+        digest = hashlib.sha256()
+        with path.open('rb') as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                digest.update(chunk)
+        return dict(path=str(path.resolve()), mtime_ns=stat.st_mtime_ns, sha256=digest.hexdigest())
+    except OSError:
         return None
 
 
@@ -89,10 +107,19 @@ class Batch:
         self.vision = dict(detection_samples=0, with_boxes=0, max_boxes=0)
         self.dirty = set()
         self.params = {'/diagnostic_recorder': options}
-        dirty = git(root, 'status', '--porcelain')
+        repo = self.root.parent
+        dirty = git(repo, 'status', '--porcelain', '--', '.', ':(exclude)logs', ':(exclude).cache',
+                    ':(exclude)ros2_ws/build', ':(exclude)ros2_ws/install', ':(exclude)ros2_ws/log')
         self.meta = dict(start_ns=time.time_ns(), host=platform.node(), domain=os.getenv('ROS_DOMAIN_ID', '0'),
                          branch=git(root, 'branch', '--show-current'), commit=git(root, 'rev-parse', 'HEAD'),
                          dirty=bool(dirty) if dirty is not None else None, launches=[])
+        self.meta['writer_pid'] = os.getpid()
+        self.meta['artifacts'] = {'run.sh': fingerprint(repo/'run.sh')}
+        for package in ('engineer_mtc', 'icp_registration', 'serial_driver'):
+            path = repo/'ros2_ws/install'/package/'lib'/package
+            for binary in (*path.glob('*'), *path.parent.glob('*.so')):
+                if binary.is_file():
+                    self.meta['artifacts'][binary.name] = fingerprint(binary)
         latest = self.root / 'latest'
         if latest.is_symlink() or not latest.exists():
             link = self.root / ('.latest-' + self.path.name)
@@ -101,6 +128,45 @@ class Batch:
         save(self.path/'parameters.yaml', self.params)
         self.next_prune = 0
         self.flush(0)
+
+    def recover(self, marker):
+        # Only called by the elected writer under the workspace/domain lock.
+        self.marker = marker
+        previous = marker.read_text().strip() if marker.is_file() else ''
+        marker.write_text(self.path.name)
+        if not re.fullmatch(r'\d{8}_\d{6}_\d{6}', previous):
+            return
+        old = self.root/previous
+        if old.is_symlink() or not (old/'.engineer-diagnostics-v1').is_file():
+            return
+        try:
+            meta = json.loads((old/'metadata.json').read_text())
+            if 'end_ns' in meta:
+                return
+            last = (old/'summary.json').stat().st_mtime_ns
+            self.meta['recovery'] = dict(previous=previous, last_summary_ns=last,
+                                         restarted_ns=self.meta['start_ns'])
+            meta.update(interrupted=True, recovered_by=self.path.name)
+            save(old/'metadata.json', meta)
+            tasks = []
+            for path in sorted(old.glob('task_*/summary.json')):
+                item = json.loads(path.read_text())
+                if item['result'] == 'running':
+                    item.update(result='interrupted', last_summary_ns=last)
+                    save(path, item)
+                tasks.append(item)
+            summary = json.loads((old/'summary.json').read_text())
+            summary.update(aggregate(tasks))
+            save(old/'summary.json', summary)
+        except (ValueError, OSError, KeyError) as error:
+            self.meta['recovery_error'] = str(error)
+
+    def link(self, key, name):
+        link = self.root/key
+        if link.is_symlink() or not link.exists():
+            tmp = self.root/('.' + key + '-' + self.path.name)
+            tmp.symlink_to(Path(self.path.name)/name)
+            tmp.replace(link)
 
     def flush(self, drops):
         for name in self.dirty:
@@ -120,6 +186,8 @@ class Batch:
         self.meta['end_ns'] = time.time_ns()
         self.next_prune = 0
         self.flush(drops)
+        if hasattr(self, 'marker'):
+            self.marker.unlink(missing_ok=True)
         self.lock.close()
 
     def start_task(self, data, stamp):
@@ -138,6 +206,7 @@ class Batch:
         task.update(directory=name, start_ns=stamp, result='running')
         self.tasks[name] = task
         self.active = task
+        self.link('latest_task', name)
         if token:
             self.tokens[token] = task
         else:
@@ -148,6 +217,9 @@ class Batch:
 
     def record(self, kind, data, stamp):
         if kind == 'launch':
+            files = [data.get('config')] + [v for k, v in data.get('arguments', {}).items()
+                                          if k.endswith('_config')]
+            data['artifacts'] = [fingerprint(f) for f in files if f]
             self.meta['launches'].append(data)
             if 'hardware' in data:
                 self.params['/serial_driver'] = data['hardware']
@@ -161,6 +233,8 @@ class Batch:
         if kind == 'parameters_changed':
             append(self.path, kind, stamp, data)
             return
+        if kind == 'health':
+            self.vision.setdefault('health', {})[data['source']] = data
         if kind == 'detections':
             count = len(data['detections'])
             self.vision['detection_samples'] += 1
@@ -174,11 +248,16 @@ class Batch:
                 return
             token, task_id = data['vision_token'], data['task_id']
             task = self.tokens.get(token) if token else self.manual.get(task_id)
+            if task is None and data['phase'] in (5, 6, 7):
+                # A latched terminal may be republished with a new timestamp.
+                # Preserve the evidence without inventing a second task.
+                append(self.path, 'unmatched_terminal', stamp, data)
+                return
             if task is None or (not token and task is not self.active and data['phase'] not in (5, 6, 7)):
                 task = self.start_task(data, stamp)
             if data['phase'] in (5, 6, 7) and task is self.active:
                 self.active = None
-        elif kind in ('icp', 'layout', 'planning', 'queue', 'poses', 'storage'):
+        elif kind in ('execution', 'icp', 'layout', 'planning', 'queue', 'poses', 'storage'):
             token = data.get('token', data.get('vision_token', data.get('session')))
             task = self.tokens.get(token) if token else self.manual.get(data.get('task_id'))
             if not task:
@@ -194,7 +273,7 @@ class Batch:
             self.meta['use_mock_hardware'] = data['use_mock_hardware']
             if data['storage_session']:
                 task = self.tokens.get(data['storage_session'], task)
-        elif kind in ('warnings', 'detections', 'vision_status'):
+        elif kind in ('health', 'warnings', 'detections', 'vision_status'):
             task = None
         folder = self.path/task['directory'] if task else self.path
         if kind == 'planning':
@@ -209,7 +288,10 @@ class Batch:
                           plan_attempt=attempt, paths=paths))
         append(folder, kind, stamp, data)
         if task:
+            ended = 'end_ns' in task
             update(task, kind, data, stamp)
+            if not ended and kind == 'status' and data['phase'] in (5, 6, 7):
+                self.link('latest_success' if data['phase'] == 5 else 'latest_failure', task['directory'])
             if 'result' in task:
                 self.dirty.add(task['directory'])
             else:

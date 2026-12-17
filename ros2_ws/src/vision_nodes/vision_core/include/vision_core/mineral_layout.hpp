@@ -19,7 +19,14 @@ struct MineralLayout
   Eigen::Isometry3d station = Eigen::Isometry3d::Identity();
   double radius = 0, error = 0, max_axis_deg = 0;
   std::array<bool, 6> observed{};
-  Eigen::Isometry3d pose(int index) const;
+  std::array<int, 6> indices{-1,-1,-1,-1,-1,-1};
+  std::array<unsigned, 6> counts{};
+  // Accepted ICP positions, indexed by the final spatial slot. Missing slots use the model.
+  std::array<std::optional<Vec>, 6> observed_positions{};
+  // Measured Z axes, with only their signs aligned to the layout's inward direction.
+  std::array<std::optional<Vec>, 6> observed_axes{};
+  Eigen::Isometry3d modelPose(int index) const;
+  Eigen::Isometry3d pose(int index, double weight = 1.) const;
 };
 
 struct Projection
@@ -53,6 +60,7 @@ public:
     view_.reset();
     stamp_ = 0;
   }
+  const MineralLayout& last() const { return frames_.back(); }
   size_t size() const { return frames_.size(); }
   std::optional<MineralLayout> push(const std::vector<MineralObservation>& observations,
                                     const Projection& view, const LayoutSettings& settings,

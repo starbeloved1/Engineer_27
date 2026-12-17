@@ -2,6 +2,7 @@
 #include <engineer_msg/msg/mineral_layout.hpp>
 #include "engineer_mtc/node/mtc_runtime.hpp"
 #include "engineer_mtc/shared/vision_target_buffer.hpp"
+#include <engineer_msg/msg/vision_health.hpp>
 #include <vision_msgs/msg/detection2_d_array.hpp>
 
 namespace engineer_mtc
@@ -80,6 +81,8 @@ private:
   Input pick_, exchange_;
   Layout::ConstSharedPtr layout_;
   rclcpp::Subscription<Layout>::SharedPtr layout_sub_;
+  rclcpp::Subscription<engineer_msg::msg::VisionHealth>::SharedPtr health_sub_;
+  std::chrono::steady_clock::time_point health_until_{};
   rclcpp::Subscription<vision_msgs::msg::Detection2DArray>::SharedPtr detection_sub_;
   vision_msgs::msg::Detection2DArray::ConstSharedPtr detections_;
   std::chrono::steady_clock::time_point detections_received_{};

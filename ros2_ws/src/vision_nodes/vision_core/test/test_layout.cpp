@@ -107,3 +107,24 @@ TEST(Layout, RejectAmbiguousTopAndCollinear)
     o.position = Vec(0, 0, .5);
   EXPECT_FALSE(estimateLayout(obs, view, {}));
 }
+
+TEST(Layout, PositionWeightDoesNotChangeNumberingOrAxis)
+{
+  auto obs = observe(model(), 0b100111);
+  obs[1].position += Vec(.003, .002, 0);
+  LayoutWindow window;
+  ASSERT_TRUE(window.push(obs, view, {}, 1, 2));
+  auto fit = window.push(obs, view, {}, 2, 2);
+  ASSERT_TRUE(fit);
+  for (int i = 0; i < 6; ++i)
+  {
+    const auto id = window.last().indices[i];
+    EXPECT_EQ(fit->counts[i], id < 0 ? 0u : 2u);
+    const Vec ideal = fit->modelPose(i).translation();
+    const Vec observed = id < 0 ? ideal : obs.at(id).position;
+    EXPECT_TRUE(fit->pose(i, 0.).translation().isApprox(ideal));
+    EXPECT_TRUE(fit->pose(i, .25).translation().isApprox(.75 * ideal + .25 * observed));
+    EXPECT_TRUE(fit->pose(i).translation().isApprox(observed));
+    EXPECT_TRUE(fit->pose(i, 0.).linear().isApprox(fit->pose(i).linear()));
+  }
+}

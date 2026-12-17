@@ -11,7 +11,7 @@ import time
 import rclpy
 from rclpy.qos import QoSProfile, DurabilityPolicy
 import yaml
-from engineer_msg.msg import HardwareStatus, MineralLayout, StorageRequest, TaskStatus as S, VisionFrame
+from engineer_msg.msg import HardwareStatus, MineralLayout, StorageRequest, TaskStatus as S, VisionFrame, VisionHealth
 from engineer_msg.srv import TargetLock
 from geometry_msgs.msg import Pose
 from engineer_msg.msg import PickDiagnostics, IcpDiagnostics, PickQueueStatus
@@ -58,6 +58,7 @@ def main():
     queues = []
     node.create_subscription(PickQueueStatus, "/engineer_mtc/pick_queue_status", queues.append, q)
     node.create_subscription(PickDiagnostics, '/engineer_mtc/pick_diagnostics', diagnostics.append, q)
+    health = node.create_publisher(VisionHealth, '/vision/icp/health', 1)
     detections = node.create_publisher(Detection2DArray, '/vision/yolo/detections', 1)
     trigger = node.create_publisher(UInt8, '/serial_driver/mock_start', 10)
     duplicates = node.create_publisher(StorageRequest, '/serial_driver/storage_request', 10)
@@ -151,6 +152,7 @@ def main():
                 f.roi_ids = ids
                 f.targets.poses = [p if i == 1 else wrong for i in ids]
         if mode == 2:
+            health.publish(VisionHealth(header=f.targets.header, ready=True))
             detections.publish(Detection2DArray(header=f.targets.header))
         pub.publish(f)
 
@@ -413,6 +415,17 @@ def main():
                 call('execute')
                 wait(lambda: statuses[-1].phase in terminal, 90)
                 assert statuses[-1].phase == S.SUCCEEDED and not statuses[-1].object_attached
+            if case in ('success', 'multi_step'):
+                # Start a second pick with the previous third mineral still in MoveIt.
+                locks.clear()
+                previous = final.task_id
+                wait(lambda: statuses[-1].vision_ready)
+                call('plan' if manual else 'start')
+                wait(lambda: statuses[-1].task_id > previous and
+                     statuses[-1].phase in (S.READY, S.EXECUTING, S.FAILED))
+                assert statuses[-1].phase != S.FAILED and not statuses[-1].object_attached
+                call('cancel')
+                wait(lambda: statuses[-1].phase == S.CANCELED)
             print('PASS', case)
     finally:
         for p in procs:

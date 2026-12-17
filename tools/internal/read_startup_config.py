@@ -129,7 +129,12 @@ def apply_parameter_overrides(arguments, parameters):
             raise ValueError(f"{node} 的 YAML 参数必须为对象")
         if node == "serial_driver":
             overrides = storage_keys(overrides)
+        if node == "icp_registration" and "observed_position_weight" in overrides:
+            # Also accept this node default with older main YAML files.
+            values.setdefault("observed_position_weight", 1.0)
         apply_parameter_values(values, overrides, f"parameters.{node}")
+        if node == "icp_registration" and not 0 <= values.get("observed_position_weight", 1.) <= 1:
+            raise ValueError("observed_position_weight 必须在 [0,1]")
 
     for option, config in configs.items():
         text = yaml.safe_dump(config, allow_unicode=True, sort_keys=False)
@@ -191,11 +196,8 @@ def load_arguments(config_path, overrides):
             raise ValueError(f"{key} 必须为 true 或 false")
         if key == "mode" and value not in {"mtc", "vision", "vision_pcl", "pose"}:
             raise ValueError("mode 必须为 mtc、vision 或 pose，vision_pcl 为兼容别名")
-    # 比赛模式使用包内默认配置，启动开关由 run.sh 统一设置
-    if arguments.get("debug", "true") == "false":
-        arguments = {key: value for key, value in arguments.items() if key in {"debug", "use_rviz"}}
-    else:
-        apply_parameter_overrides(arguments, parameters)
+    # 两种启动模式都按 YAML 基础配置、显式配置文件、JSON 参数的顺序合并。
+    apply_parameter_overrides(arguments, parameters)
     return [f"{key}:={value}" for key, value in arguments.items()]
 
 

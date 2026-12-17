@@ -343,11 +343,24 @@ PlanningResult solvePick(rclcpp::Node &node_, MtcSolver &solver_, PlanningInput 
       const auto &tail = *c.tail.task->solutions().front();
       const auto &end = main.end()->scene()->getCurrentState();
       const auto &begin = tail.start()->scene()->getCurrentState();
-      if (end.distance(begin, group) > 1e-3 ||
-          end.distance(begin, state.getJointModelGroup(settings.motion.robot.gripper_group)) > 1e-5 ||
-          end.hasAttachedBody(settings.object_id) || begin.hasAttachedBody(settings.object_id))
+      const auto *gripper_group = state.getJointModelGroup(settings.motion.robot.gripper_group);
+      const double arm_distance = end.distance(begin, group);
+      const double gripper_distance = end.distance(begin, gripper_group);
+      const bool end_attached = end.hasAttachedBody(settings.object_id);
+      const bool begin_attached = begin.hasAttachedBody(settings.object_id);
+      constexpr double arm_tolerance = 5e-3;
+      constexpr double gripper_tolerance = 5e-5; // m，0.05 mm，可容纳一档夹爪反馈差。
+      if (arm_distance > arm_tolerance || gripper_distance > gripper_tolerance ||
+          end_attached || begin_attached)
       {
         ++failures["阶段衔接"];
+        std::ostringstream detail;
+        detail.precision(12);
+        detail << "arm_distance=" << arm_distance << " limit=" << arm_tolerance
+               << " gripper_distance=" << gripper_distance << " limit=" << gripper_tolerance
+               << " attached=" << end_attached << "/"
+               << begin_attached;
+        example("阶段衔接", c.direction->degrees, c.index, detail.str());
         return;
       }
       Message msg;
@@ -485,6 +498,7 @@ PlanningResult solvePick(rclcpp::Node &node_, MtcSolver &solver_, PlanningInput 
     stats.detour_ratio = row.detour_ratio;
     ExecutionPlan result;
     result.kind = TaskKind::Pick;
+    result.plan_attempt = stats.plan_attempt;
     result.preview.model_id = initial->getRobotModel()->getName();
     solver_.appendExecutionStages(result, best, *best.task->solutions().front());
     solver_.appendExecutionStages(result, selected.tail, *selected.tail.task->solutions().front());

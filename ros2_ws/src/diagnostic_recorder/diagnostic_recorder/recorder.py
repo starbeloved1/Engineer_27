@@ -11,11 +11,14 @@ from rclpy.node import Node
 from rclpy.qos import QoSProfile, DurabilityPolicy, qos_profile_sensor_data
 from rclpy.executors import ExternalShutdownException
 from rcl_interfaces.msg import Log
+from control_msgs.msg import JointTrajectoryControllerState
+from .tracking import Tracking
 from sensor_msgs.msg import JointState
 from vision_msgs.msg import Detection2DArray
 from rosidl_runtime_py.convert import message_to_ordereddict
 from engineer_msg.msg import (TaskStatus, PickDiagnostics, PickQueueStatus, IcpDiagnostics, MineralLayout,
-                              HardwareStatus, VisionFrame, StorageRequest, VisionStatus)
+                              HardwareStatus, VisionFrame, StorageRequest, VisionStatus,
+                              RecorderStatus, ExecutionDiagnostics, VisionHealth)
 
 from .parameters import Parameters
 from .session import Session
@@ -23,8 +26,11 @@ from .storage import Batch
 
 
 class Writer:
-    def __init__(self, root, options):
+    def __init__(self, root, options, marker):
+        self.marker = marker
         self.events = queue.Queue(maxsize=2048)
+        self.batch = self.task = self.error = ''
+        self.last_write = 0
         self.drops = 0
         self.thread = threading.Thread(target=self.run, args=(root, options))
         self.thread.start()
@@ -37,6 +43,10 @@ class Writer:
 
     def run(self, root, options):
         batch = Batch(root, options)
+        batch.recover(self.marker)
+        tracking = Tracking()
+        self.batch = batch.path.name
+        self.last_write = time.time_ns()
         next_flush = time.monotonic() + 1
         changed = False
         while True:
@@ -50,14 +60,27 @@ class Writer:
             try:
                 if item:
                     kind, msg, stamp = item
-                    data = msg if isinstance(msg, dict) else message_to_ordereddict(msg)
-                    batch.record(kind, data, stamp)
-                    changed = True
+                    if kind == 'controller':
+                        tracking.observe(msg)
+                    else:
+                        data = msg if isinstance(msg, dict) else message_to_ordereddict(msg)
+                        if kind == 'execution':
+                            data['tracking'] = tracking.match(data)
+                        previous = batch.active
+                        batch.record(kind, data, stamp)
+                        self.task = batch.active['directory'] if batch.active else ''
+                        if (previous is not batch.active or kind == 'execution' or
+                                (kind == 'planning' and data.get('final_report'))):
+                            next_flush = 0
+                        changed = True
                 if changed and time.monotonic() >= next_flush:
                     batch.flush(self.drops)
+                    self.last_write = time.time_ns()
+                    self.error = ''
                     next_flush = time.monotonic() + 1
                     changed = False
-            except Exception:
+            except Exception as exc:
+                self.error = str(exc)
                 self.drops += 1
                 traceback.print_exc()
 
@@ -78,12 +101,16 @@ class Recorder(Node):
         self.executing = False
         self.last = {}
         self.next_joint = self.next_box = 0
+        self.counters = None
         self.period = 1. / options['joint_sample_hz']
         latched = QoSProfile(depth=64, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         base = '/vision/icp/object_poses'
         self.create_subscription(TaskStatus, '/engineer_mtc/task_status', self.status, latched)
         self.create_subscription(HardwareStatus, '/serial_driver/status', self.hardware, latched)
         for cls, topic, kind, qos in [
+                (ExecutionDiagnostics, '/engineer_mtc/execution_diagnostics', 'execution', 16),
+                (VisionHealth, '/vision/icp/health', 'health', 4),
+                (VisionHealth, '/vision/yolo/health', 'health', 4),
                 (PickDiagnostics, '/engineer_mtc/pick_diagnostics', 'planning', latched),
                 (PickQueueStatus, '/engineer_mtc/pick_queue_status', 'queue', latched),
                 (IcpDiagnostics, base+'/diagnostics', 'icp', latched),
@@ -95,6 +122,9 @@ class Recorder(Node):
             self.create_subscription(VisionFrame, prefix+'/session', self.poses, 32)
         self.create_subscription(Detection2DArray, '/vision/yolo/detections', self.boxes,
                                  qos_profile_sensor_data)
+        for controller in ('arm_controller', 'gripper_controller'):
+            self.create_subscription(JointTrajectoryControllerState, f'/{controller}/controller_state',
+                                     self.forward('controller'), qos_profile_sensor_data)
         if options['record_joint_states']:
             self.create_subscription(JointState, '/joint_states', self.joints, qos_profile_sensor_data)
         if options['record_warnings']:
@@ -117,6 +147,16 @@ class Recorder(Node):
 
     def hardware(self, msg):
         self.changed('hardware', msg, ('tx_frames', 'rx_frames'))
+        now = time.monotonic()
+        if self.counters is None:
+            self.counters = now, msg.rx_frames, msg.tx_frames
+        last, rx, tx = self.counters
+        dt = now - last
+        if dt >= 1.:
+            if msg.rx_frames >= rx and msg.tx_frames >= tx:
+                self.send('serial_rate', dict(rx_hz=(msg.rx_frames-rx)/dt,
+                                              tx_hz=(msg.tx_frames-tx)/dt, interval_s=dt))
+            self.counters = now, msg.rx_frames, msg.tx_frames
 
     def poses(self, msg):
         if msg.token and msg.targets.poses:
@@ -152,16 +192,30 @@ def main():
     if not session.register():
         return
     rclpy.init(args=[])
-    writer = Writer(args.root/'logs', session.options)
+    enabled = session.options['enabled']
+    writer = Writer(args.root/'logs', session.options, session.cache/'active') if enabled else None
     node = None
     try:
-        node = Recorder(writer.send, session.options)
-        if not args.owner:
+        node = Recorder(writer.send, session.options) if writer else Node('diagnostic_recorder')
+        pub = node.create_publisher(RecorderStatus, '~/status', 1)
+
+        def heartbeat():
+            msg = RecorderStatus(enabled=enabled)
+            msg.header.stamp = node.get_clock().now().to_msg()
+            if writer:
+                msg.batch, msg.current_task, msg.error = writer.batch, writer.task, writer.error
+                msg.recording = bool(writer.last_write and not writer.error and writer.thread.is_alive())
+                msg.last_write_ns = writer.last_write
+                msg.dropped_events, msg.queue_size = writer.drops, writer.events.qsize()
+            pub.publish(msg)
+
+        node.create_timer(1., heartbeat)
+        if writer and not args.owner:
             writer.send('launch', session.info)
         check = 0
-        while rclpy.ok() and writer.thread.is_alive():
+        while rclpy.ok() and (not writer or writer.thread.is_alive()):
             if time.monotonic() >= check:
-                if not session.poll(writer.send):
+                if not session.poll(writer.send if writer else lambda *_: None):
                     break
                 check = time.monotonic() + .5
             rclpy.spin_once(node, timeout_sec=.2)
@@ -170,7 +224,8 @@ def main():
     finally:
         if node:
             node.destroy_node()
-        writer.stop()
+        if writer:
+            writer.stop()
         rclpy.try_shutdown()
 
 

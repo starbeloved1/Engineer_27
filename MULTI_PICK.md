@@ -65,6 +65,8 @@ ros2 topic pub --once /serial_driver/mock_start std_msgs/msg/UInt8 '{data: 0}'
 
 [矿位姿态](ros2_ws/src/vision_nodes/vision_core/src/mineral_layout.cpp) 统一为小头朝中心，+Z 向内，大头沿 −Z 向外。[LayoutWindow::push](ros2_ws/src/vision_nodes/vision_core/src/layout_estimator.cpp#L188) 融合连续稳定帧。拟合失败清空窗口，偏移超限从当前帧重新累计。看 [MineralLayout](ros2_ws/src/engineer_msg/msg/MineralLayout.msg) 的 `valid`、`samples`、`observed[6]`、`radius` 和 `fitting_error`。距离单位都是米。
 
+在 JSON 的 `parameters.icp_registration` 下可加 `"observed_position_weight": 0.5`。已观测矿的位置为模型中心加上权重乘以观测均值与模型中心之差。默认 1 使用观测均值，0 使用拟合位置。缺测槽始终用模型。观测轴线按向心方向统一正负后融合，位置权重不参与编号、残差或姿态计算。
+
 例如只看到 0、1、2、5 时，4 可以靠布局补出。RViz 绿色代表采样期间直接匹配过，橙色代表推算。当前允许取推算位，验证时要单独记录它的偏差。视觉不知道准备取哪三颗。
 
 ### 4. 从六个位姿到一颗矿的轨迹
@@ -80,7 +82,7 @@ ros2 topic pub --once /serial_driver/mock_start std_msgs/msg/UInt8 '{data: 0}'
 
 ## 参数怎么改
 
-先看 [multi_pick_step.json](config/multi_pick_step.json)。`debug=true` 下，[启动解析器](tools/internal/read_startup_config.py) 把 JSON 的 `parameters` 覆盖到各包 YAML。调试时建议复制一份 JSON，只改需要对照的字段，两个终端都指定同一份文件，重启受影响的进程。不要改生成的 `.cache/startup`。**保留 debug=true 和 use_mock_hardware=true**，关闭 debug 会绕过这组调试覆盖，硬件 YAML 目前默认模拟。单矿用 [single_pick_step.json](config/single_pick_step.json)，默认只算 0 号框。
+先看 [multi_pick_step.json](config/multi_pick_step.json)。两种启动模式下，[启动解析器](tools/internal/read_startup_config.py) 把 JSON 的 `parameters` 覆盖到各包 YAML。调试时建议复制一份 JSON，只改需要对照的字段，两个终端都指定同一份文件，重启受影响的进程。不要改生成的 `.cache/startup`。**保留 debug=true 和 use_mock_hardware=true**，这样可以分开启动视觉和模拟控制。单矿用 [single_pick_step.json](config/single_pick_step.json)，默认只算 0 号框。
 
 | 参数 | 分步配置 | 控制什么 |
 |---|---|---|
@@ -109,7 +111,7 @@ ros2 topic pub --once /serial_driver/mock_start std_msgs/msg/UInt8 '{data: 0}'
 
 [engineer_mtc.yaml](ros2_ws/src/engineer_mtc/config/engineer_mtc.yaml) 中以下参数位于 JSON 的 `parameters.engineer_mtc` 下。
 
-- `execution.target_wait_timeout=5.0` 秒覆盖锁框和连续五帧采样，现场对照配置 `config/1.json` 保留 10 秒。YOLO 就绪时效 1 秒，ICP 输入与 MTC 最新目标时效各 2 秒，单矿五帧历史窗口 5 秒。
+- `execution.target_wait_timeout=5.0` 秒覆盖锁框和连续五帧采样，当前 `config/1.json` 同样为 5 秒。YOLO 就绪时效 1 秒，ICP 输入与 MTC 最新目标时效各 2 秒，单矿五帧历史窗口 5 秒。
 - `robot.tip_to_tcp_xyz=[0.12,0,0]` 是末端到工具中心的固定偏移。`pick.pregrasp_distance=0.12` 是沿 TCP +X 前进前预留的距离。两个 12 cm 含义不同。`pick.extraction_distance=0.15` 沿矿的 −Z 拔离，`pick.cartesian_step=0.005` 是直线插值步长。
 - 多矿扫描车辆侧 `approach_half_angle_deg=30`、`approach_step_deg=10` 共七个角度，单矿只用 0°。打开 [grasp_candidates.cpp](ros2_ws/src/engineer_mtc/src/pick/grasp_candidates.cpp) 查看姿态生成、关节构型去重和绕行统计。
 - `max_ik_solutions=20` 为每方向搜索上限。每个有效构型尝试 `paths_per_ik=2` 条独立路径，每次 OMPL 的 `planning_attempts=10`、`planning_time=5` 秒。完整解上限 `max_pick_candidates=20`，多矿首矿 `first_pick_timeout=5` 秒，后两矿与单矿共用 `planning_total_timeout=7` 秒，每颗独立计时。单次 OMPL 最多使用剩余预算。到时有完整解就选优，否则失败。
@@ -184,7 +186,7 @@ RViz「MTC 控制」点 **规划 → 等待规划就绪 → 重播规划（仅�
 | 2 右下 | 去预抓取 | 前进夹紧、附着 | 拔离，自动模拟存矿，校验并接管 4，停在规划就绪 |
 | 4 左下 | 去预抓取 | 前进夹紧、附着 | 拔离，任务成功，保持附着 |
 
-整轮共一次「规划」、三次「执行」、六次「下一阶段」。不用点「持矿存车规划」。失败或取消结束本轮，保留现场状态。第三颗结束或中途已附着时，想从初始状态重测，最简单是 Ctrl+C 退出 A 再重新启动 A。保持视觉配置不变时 B 可继续运行。
+整轮共一次「规划」、三次「执行」、六次「下一阶段」。不用点「持矿存车规划」。失败或取消结束本轮，保留现场状态。第三颗拔离后立即成功，保留场景附着。下次从外部调用取矿 plan 或 start 时按空手开始，只清理指定活动矿的附着和世界模型，不驱动夹爪。实车需确保已空手。执行停止尚未确认时仍拒绝启动。内部交接、持矿存车和兑矿不走这条清理路径。
 
 最后再试全自动。停止 A，改用 `./run.sh --config config/multi_pick.json mode:=mtc`，点「启动」。[自动配置](config/multi_pick.json) 与分步配置的视觉设置相同。如已另存调参版本，请在该版本上改 `execution.automatic=true`，保留自己的角度和视觉参数。
 
@@ -235,6 +237,15 @@ python3 tools/internal/tests/multi_pick_smoke.py multi_budget
 
 任务摘要里，`planning_compute_seconds` 累计每次尝试的耗时，包括后台和已失效的尝试。`planning_blocking_seconds` 统计前台规划与交接取用结果的时间。两者有重叠，不能直接相加。再看 `background_hits`、`background_misses`、`background_wait_seconds`、`replan_count` 和 `replan_reasons`。初始化耗时只发生在节点启动时，task_create、task_init 和诊断耗时与阶段耗时重叠。
 
+RViz 在 MTC 面板显示记录器状态和最近阶段的计划、实际秒数。悬停查看批次、任务目录和异常。记录器状态话题为 `/diagnostic_recorder/status`。关闭记录有独立提示，心跳超过 3 秒未到显示离线。
+
+JSONL 随事件追加。任务开始、规划最终报告、执行阶段结束和任务终态触发摘要刷新，其他变化约每秒汇总。无需退出程序。记录进程意外退出后，存活的启动器会尝试重新选出记录进程，另开批次并在 metadata 的 recovery 中标注上批次及时间。中断区间无法补录，前一批未完成的任务标为 interrupted。最新任务、最近成功和最近失败或取消可分别从 `logs/latest_task`、`logs/latest_success`、`logs/latest_failure` 进入。
+
+- `metadata.json` 记录 Git 分支、提交、排除日志与构建产物后的工作区状态，以及可找到的关键二进制和启动配置的 SHA-256、路径与修改时间。源码提交不能单独证明车上已重建。
+- `health.jsonl` 记录 YOLO 彩色图输入和 ICP 点云、检测与配准速率、年龄及 TF 失败计数。点云反映深度链路输出，不单独订阅原始深度图。`icp.jsonl` 中 raw_poses、frame_slots、fused_slots 对应基座系观测、当帧槽位、窗口融合。raw_index 指向当帧原始位姿数组。
+- `execution.jsonl` 来自 `/engineer_mtc/execution_diagnostics`，每个阶段一条。任务摘要中 total_s 从首次任务状态至首次终态，first_send_s 和 third_extraction_s 也从首次状态开始。manual_wait_s、storage_wait_s、阶段 gap_s 可能重叠。阶段计时为单调时钟，跨阶段时间使用 ROS 时间。子轨迹只记录计划时长。控制器 tracking 按时间窗和关节名匹配，缺少反馈时指标为空。peak_velocity 为反馈值，position_delta_peak_per_s 为位置差分估计，可能受采样抖动影响。
+- `serial_rate.jsonl` 根据硬件计数器差分估计收发频率。handoffs 依据观察到的 PICK_DONE 和 STORE_DONE 配对，缺失边沿时不推算。
+
 从 `logs/latest/summary.json` 开始复盘。先看任务数、各结果数量、失败阶段、视觉性能、候选均值和 dropped_events。任务索引中的目录名按接收顺序递增，不等同于 MTC 的 task_id。失败阶段来自终态之前最近一次任务状态，只说明在哪个阶段退出，具体原因要结合消息核对。未收到终态就结束记录的任务标为 interrupted。记录器异常断电时最后的摘要可能滞后，优先核对 JSONL 末尾。
 
 | 文件 | 复盘用途 |
@@ -251,7 +262,7 @@ python3 tools/internal/tests/multi_pick_smoke.py multi_budget
 
 只在收到相应数据时创建明细文件。JSONL 每行包含 received_ns（本机接收时间，Unix 纳秒）和 data（消息内容），非有限浮点数写成 null。YOLO 框号在同一轮锁框内使用，不能当成布局矿位跨任务比较。默认不保存原始图像、点云、完整轨迹点。文件写入独立于 ROS 控制回调，队列满时丢失的事件在 dropped_events 中计数。
 
-[记录配置](ros2_ws/src/diagnostic_recorder/config/diagnostic_recorder.yaml) 可由 debug 模式的 JSON 覆盖。把以下对象合并到已有的 parameters 中，两端使用相同设置。共享批次采用首个启用记录的启动器配置。比赛启动模式沿用包内 YAML。
+[记录配置](ros2_ws/src/diagnostic_recorder/config/diagnostic_recorder.yaml) 可由两种启动模式的 JSON 覆盖。把以下对象合并到已有的 parameters 中，两端使用相同设置。共享批次采用取得记录锁的启动器配置。
 
 ```json
 "diagnostic_recorder": {

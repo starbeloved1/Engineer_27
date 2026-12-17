@@ -72,11 +72,18 @@ def test_shared_launch_and_parameters(tmp_path):
         node.set_parameters([Parameter('test_rate', value=9)])
         wait(lambda: params()['/icp_registration']['test_rate'] == 9)
         assert b.poll() is None and latest.resolve() == batch
+        # The first launcher has exited. The surviving launcher must recover the writer.
+        os.kill(meta()['writer_pid'], signal.SIGKILL)
+        wait(lambda: latest.resolve() != batch and (latest/'metadata.json').is_file()
+             and 'recovery' in meta())
+        assert meta()['recovery']['previous'] == batch.name
+        assert json.loads((batch/'metadata.json').read_text())['interrupted']
+        wait(lambda: (latest/'detections.jsonl').exists())
         b.send_signal(signal.SIGINT)
         assert b.wait(timeout=8) == 0
         wait(lambda: 'end_ns' in meta())
-        assert len(list((tmp_path/'logs').glob('2*'))) == 1
-        assert 'test_rate' in (latest/'parameters_changed.jsonl').read_text()
+        assert len(list((tmp_path/'logs').glob('2*'))) == 2
+        assert 'test_rate' in (batch/'parameters_changed.jsonl').read_text()
     finally:
         for p in processes:
             if p.poll() is None:

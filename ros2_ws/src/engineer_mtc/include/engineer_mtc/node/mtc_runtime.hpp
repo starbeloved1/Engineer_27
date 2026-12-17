@@ -10,6 +10,7 @@
 #include <chrono>
 #include <engineer_msg/msg/task_status.hpp>
 #include <engineer_msg/msg/pick_diagnostics.hpp>
+#include <engineer_msg/msg/execution_diagnostics.hpp>
 #include <geometry_msgs/msg/pose_array.hpp>
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <moveit/task_constructor/task.h>
@@ -92,6 +93,7 @@ struct MtcRuntime
   rclcpp::Publisher<moveit_msgs::msg::DisplayTrajectory>::SharedPtr display_pub_;
   rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr preview_pub_, layout_pub_;
   rclcpp::Publisher<Status>::SharedPtr status_pub_;
+  rclcpp::Publisher<engineer_msg::msg::ExecutionDiagnostics>::SharedPtr execution_pub_;
   rclcpp::Publisher<engineer_msg::msg::PickDiagnostics>::SharedPtr diagnostics_pub_;
   rclcpp::Publisher<std_msgs::msg::UInt8>::SharedPtr stage_pub_;
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr gripper_pub_;

@@ -182,3 +182,23 @@ def test_recorder_only_waits_for_its_own_exit(pipeline, exit_code):
     run = pipeline('vision', recorder_exit=exit_code, only_recorder=True)
     assert run.process.wait(timeout=6) == int(exit_code)
     assert [e['package'] for e in run.started()] == ['video_recorder']
+
+
+@pytest.mark.parametrize('debug', ['true', 'false'])
+def test_shared_json_overrides(tmp_path, debug):
+    import yaml
+    config = tmp_path/'example.json'
+    parser = ROOT/'tools/internal/read_startup_config.py'
+    config.write_text(json.dumps(dict(parameters=dict(
+        engineer_mtc=dict(pick=dict(multi_target=True)),
+        icp_registration=dict(observed_position_weight=.25),
+        serial_driver=dict(use_mock_hardware=True)))))
+    args = subprocess.check_output(['/usr/bin/python3', parser, config, 'debug:='+debug],
+                                   text=True).splitlines()
+    args = dict(arg.split(':=', 1) for arg in args)
+    assert args['debug'] == debug
+    assert yaml.safe_load(Path(args['hardware_config']).read_text())['use_mock_hardware']
+    mtc = yaml.safe_load(Path(args['mtc_config']).read_text())['engineer_mtc']['ros__parameters']
+    assert mtc['pick']['multi_target']
+    vision = yaml.safe_load(Path(args['vision_config']).read_text())
+    assert vision['icp_registration']['ros__parameters']['observed_position_weight'] == .25

@@ -51,6 +51,11 @@ MtcPanel::MtcPanel(QWidget *parent) : rviz_common::Panel(parent)
     connect(button, &QPushButton::clicked, this, [this, i] { request(i); });
   }
   layout->addLayout(buttons);
+  recording_ = new QLabel("等待记录器", this);
+  execution_ = new QLabel(this);
+  execution_->setWordWrap(true);
+  layout->addWidget(recording_);
+  layout->addWidget(execution_);
   progress_ = new QLabel(this);
   progress_->setObjectName("pickQueue");
   progress_->setWordWrap(true);
@@ -92,6 +97,8 @@ MtcPanel::MtcPanel(QWidget *parent) : rviz_common::Panel(parent)
       return;
     }
     executor_->spin_some(std::chrono::milliseconds(1));
+    if (std::chrono::steady_clock::now() - heartbeat_ > std::chrono::seconds(3))
+      recording_->setText("<font color='#d97040'>记录器离线</font>");
     updateControls();
   });
 }
@@ -133,6 +140,25 @@ void MtcPanel::onInitialize()
         icp_ = msg;
         if (msg->reason != "ok") last_failure_ = msg;
         showVision();
+      });
+  recording_sub_ = node_->create_subscription<Recording>(
+      "/diagnostic_recorder/status", 1, [this](Recording::ConstSharedPtr m) {
+        heartbeat_ = std::chrono::steady_clock::now();
+        recording_->setToolTip(QString::fromStdString(m->batch + "/" + m->current_task + " " + m->error));
+        if (!m->enabled) recording_->setText("记录已关闭");
+        else if (!m->recording) recording_->setText("<font color='#d97040'>记录异常</font>");
+        else if (m->queue_size > 256 || m->dropped_events)
+          recording_->setText(QString("<font color='#d97040'>记录队列 %1 · 累计丢失 %2</font>")
+                              .arg(m->queue_size).arg(m->dropped_events));
+        else recording_->setText("<font color='#42ad78'>记录正常</font>");
+      });
+  execution_sub_ = node_->create_subscription<Execution>(
+      "/engineer_mtc/execution_diagnostics", 16, [this](Execution::ConstSharedPtr m) {
+        if (m->task_id != status_.task_id || m->vision_token != status_.vision_token) return;
+        execution_->setText(QString("第 %1 矿 · 阶段 %2 · 计划 %3 s / 实际 %4 s %5")
+            .arg(std::max(1, int(m->pick_index))).arg(m->stage)
+            .arg(m->planned_seconds, 0, 'f', 2).arg(m->elapsed_seconds, 0, 'f', 2)
+            .arg(m->confirmed ? "" : "未确认"));
       });
   timer_->start(50);
 }
@@ -361,6 +387,8 @@ void MtcPanel::showDiagnostics()
 
 void MtcPanel::updateStatus(const Status &status)
 {
+  if (status.task_id != status_.task_id || status.vision_token != status_.vision_token)
+    execution_->clear();
   const bool changed = !status_received_ || status_.task_id != status.task_id ||
                        status_.vision_token != status.vision_token;
   const bool next_pick = changed || status_.pick_index != status.pick_index;

@@ -152,6 +152,28 @@ void TaskManager::run(PlanRequest request, Response &response)
 {
   try
   {
+    if (request == PlanRequest::Vision || request == PlanRequest::Manual)
+    {
+      // 用户约定：每次取矿 plan/start 均按空手开始，不继承旧任务的活动矿。
+      if (runtime_.session.cancel_requested)
+        throw std::runtime_error("任务已取消");
+      {
+        std::lock_guard<std::mutex> scene_lock(runtime_.scene_mutex_);
+        runtime_.energy_->clearActive();
+      }
+      std::lock_guard<std::mutex> command(command_mutex_);
+      if (runtime_.session.cancel_requested)
+        throw std::runtime_error("任务已取消");
+      runtime_.contact_state_needs_review_ = false;
+      runtime_.owned_ = false;
+      runtime_.preview_visible_ = false;
+      {
+        std::lock_guard<std::mutex> state_lock(runtime_.state_mutex_);
+        runtime_.status_.object_attached = false;
+      }
+      feedback_.publishStatus();
+      RCLCPP_INFO(node_.get_logger(), "取矿 plan/start：已清除旧活动矿场景，按无附着开始");
+    }
     if (request == PlanRequest::Vision && multi_.enabled())
     {
       const auto layout = target_.prepare(2, true);
