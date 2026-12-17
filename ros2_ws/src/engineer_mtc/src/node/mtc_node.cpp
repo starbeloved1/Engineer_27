@@ -25,8 +25,8 @@ MtcNode::MtcNode(const rclcpp::NodeOptions &options) : Node("engineer_mtc", opti
   runtime_.robot_.tip = text("robot.tip_link", "link_6");
   runtime_.robot_.base_frame = text("robot.base_frame", "base_link");
   runtime_.robot_.gripper_group = text("robot.gripper_group", "gripper");
-  runtime_.robot_.velocity_scale = parameters::positive(*this, "robot.velocity_scaling", .2, 1.);
-  runtime_.robot_.acceleration_scale = parameters::positive(*this, "robot.acceleration_scaling", .2, 1.);
+  runtime_.robot_.velocity_scale = parameters::positive(*this, "robot.velocity_scaling", runtime_.robot_.velocity_scale, 1.);
+  runtime_.robot_.acceleration_scale = parameters::positive(*this, "robot.acceleration_scaling", runtime_.robot_.acceleration_scale, 1.);
   const auto zero = std::vector<double>{0, 0, 0};
   runtime_.robot_.tip_to_tcp = xyzRpyTransform(read(*this, "robot.tip_to_tcp_xyz", zero),
                                                read(*this, "robot.tip_to_tcp_rpy", zero));

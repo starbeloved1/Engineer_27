@@ -44,14 +44,14 @@ CollisionUpdate restorePickContacts(const CollisionMatrix &baseline)
 class CheckedPath final : public mtc::solvers::CartesianPath
 {
   std::shared_ptr<TailReport> report_;
-  const double relative_, absolute_, velocity_, acceleration_;
+  const double relative_, absolute_;
+  const Scaling approach_, extract_;
   trajectory_processing::TimeParameterizationPtr timing_;
 
 public:
   CheckedPath(const Settings &settings, const std::shared_ptr<TailReport> &report)
       : report_(report), relative_(settings.jump_threshold), absolute_(settings.max_joint_step_deg),
-        velocity_(settings.motion.robot.velocity_scale),
-        acceleration_(settings.motion.robot.acceleration_scale)
+        approach_(settings.approach), extract_(settings.extract)
   {
     timing_ = properties().get<trajectory_processing::TimeParameterizationPtr>("time_parameterization");
     if (!timing_)
@@ -113,7 +113,8 @@ public:
     const auto error = discontinuity(steps, relative_, absolute_);
     if (!error.empty())
       return reject(error);
-    if (!timing_->computeTimeStamps(*path, velocity_, acceleration_))
+    const auto &scale = report_->approached ? extract_ : approach_;
+    if (!timing_->computeTimeStamps(*path, scale.velocity, scale.acceleration))
       return reject("timing");
     report_->approached = true;
     return result;
@@ -177,6 +178,10 @@ BuiltTask createPregraspTask(const rclcpp::Node::SharedPtr &node, const Settings
 {
   auto task = makeTask(node, settings.motion, "external pick: pregrasp", initial->getRobotModel());
   const MotionStages motion(node, settings.motion, MotionStages::Use::Pregrasp);
+  motion.pipeline->setMaxVelocityScalingFactor(settings.pregrasp.velocity);
+  motion.pipeline->setMaxAccelerationScalingFactor(settings.pregrasp.acceleration);
+  motion.joints->setMaxVelocityScalingFactor(settings.gripper.velocity);
+  motion.joints->setMaxAccelerationScalingFactor(settings.gripper.acceleration);
   const auto baseline = initial->getAllowedCollisionMatrix();
   task->add(std::make_unique<mtc::stages::FixedState>("current snapshot", initial->diff()));
   auto stage = std::make_unique<mtc::SerialContainer>("stage_1: pregrasp");
@@ -215,6 +220,8 @@ BuiltTask createPickTailTask(const rclcpp::Node::SharedPtr &node, const Settings
       throw std::invalid_argument("未知接触 link: " + link);
   std::vector<StageBinding> stages;
   MotionStages motion(node, settings.motion, MotionStages::Use::Tail);
+  motion.joints->setMaxVelocityScalingFactor(settings.gripper.velocity);
+  motion.joints->setMaxAccelerationScalingFactor(settings.gripper.acceleration);
   motion.cartesian = std::make_shared<CheckedPath>(settings, report);
   auto start = start_scene->diff();
   // FixedState 与紧随其后的接近动作使用同一 ACM，恢复节点仍使用原始基准。

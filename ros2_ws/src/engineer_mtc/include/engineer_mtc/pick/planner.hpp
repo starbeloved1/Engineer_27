@@ -1,4 +1,5 @@
 #pragma once
+#include "engineer_mtc/pick/trajectory_time.hpp"
 #include "engineer_mtc/shared/execution_plan.hpp"
 #include "engineer_mtc/pick/task.hpp"
 #include "engineer_mtc/node/target_processor.hpp"
@@ -28,6 +29,8 @@ struct PlanningInput
   moveit_msgs::msg::CollisionObject energy;
   sensor_msgs::msg::JointState joints;
   Diagnostics stats;
+  // Optional observation of the exact serialized pair before candidate selection.
+  std::function<void(unsigned, const PickTimes &)> observe_candidate{};
 };
 struct PlanningResult
 {

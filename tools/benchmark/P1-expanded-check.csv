@@ -1,0 +1,4 @@
+case,velocity,acceleration,successes,runs,motion_s,pregrasp,approach,extract,p95_s,pregrasp_v_scale,pregrasp_v_peak,pregrasp_v_ratio,pregrasp_a_scale,pregrasp_a_peak,pregrasp_a_ratio,approach_v_scale,approach_v_peak,approach_v_ratio,approach_a_scale,approach_a_peak,approach_a_ratio,extract_v_scale,extract_v_peak,extract_v_ratio,extract_a_scale,extract_a_peak,extract_a_ratio
+P1ext_v3_a5,3,5,30,30,7.53612,3.01233,1.56873,2.05505,7.53621,0.85,2.499956,0.980375,1,5.0,1.0,0.5,1.087047,0.724698,1,5.009767,1.001953,0.75,2.142435,0.952194,1,5.057849,1.01157
+P1ext_v2_a6,2,6,30,30,7.48486,3.07736,1.509,1.9985,7.48493,0.85,1.7,1.0,1,6.0,1.0,0.5,1.000002,1.000002,1,6.009536,1.001589,0.75,1.500001,1.0,1,6.009386,1.001564
+P1ext_v5_a10,5,10,30,30,5.59168,2.12974,1.10923,1.45272,5.59171,0.85,3.42407,0.805664,1,10.0,1.0,0.5,1.660182,0.664073,1,10.02673,1.002673,0.75,3.001439,0.800384,1,10.016687,1.001669

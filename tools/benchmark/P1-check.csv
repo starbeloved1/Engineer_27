@@ -1,0 +1,5 @@
+case,velocity,acceleration,successes,runs,motion_s,pregrasp,approach,extract,p95_s,pregrasp_v_scale,pregrasp_v_peak,pregrasp_v_ratio,pregrasp_a_scale,pregrasp_a_peak,pregrasp_a_ratio,approach_v_scale,approach_v_peak,approach_v_ratio,approach_a_scale,approach_a_peak,approach_a_ratio,extract_v_scale,extract_v_peak,extract_v_ratio,extract_a_scale,extract_a_peak,extract_a_ratio
+full,2,2,30,30,11.39108,4.76223,2.48029,3.24856,11.39118,1,1.599987,0.799994,1,2.0,1.0,1,0.798276,0.399138,1,2.306829,1.153415,1,1.4003,0.70015,1,2.003421,1.001711
+staged,2,2,30,30,11.77497,4.76222,2.86419,3.24856,11.77508,0.85,1.599987,0.941169,1,2.0,1.0,0.5,0.666455,0.666455,0.75,1.502634,1.001756,0.75,1.4003,0.933533,1,2.003421,1.001711
+main_scales,1,1,30,30,36.70571,19.78932,5.88095,10.13545,36.70704,0.2,0.2,1.0,0.7,0.7,1.0,0.2,0.2,1.0,0.7,0.70042,1.0006,0.2,0.2,1.0,0.7,0.700236,1.000337
+trim,2,2,30,30,11.39108,4.76223,2.48029,3.24856,11.39117,0.85,1.599987,0.941169,1,2.0,1.0,0.5,0.798276,0.798276,1,2.306829,1.153415,0.75,1.4003,0.933533,1,2.003421,1.001711

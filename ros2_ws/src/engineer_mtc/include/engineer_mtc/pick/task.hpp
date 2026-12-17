@@ -7,8 +7,17 @@
 
 namespace engineer_mtc::pick
 {
+struct Scaling
+{
+  double velocity, acceleration;
+};
+
 struct Settings
 {
+  bool time_priority = true;
+  bool parallel_open = true;
+  int64_t close_ns = 300000000;
+  Scaling pregrasp, approach, extract, gripper;
   double first_timeout, improvement;
   unsigned minimum, stagnation;
   bool early_stop, details;

@@ -10,13 +10,19 @@
 
 ## 2026-12-17 组合启动、取矿和诊断
 
+- mode 2 单矿、多矿共用时间优先评分。取矿、独立存矿、兑矿只使用 robot.velocity_scaling 和 robot.acceleration_scaling，默认均为 1.0。六轴上限 2 rad/s、4 rad/s²。旧分段缩放仅在离线 B04 对照中有效。时间参数化后的采样峰值可能超过名义上限。实车运动能力及夹紧时序待验证。
+- 串口 V0.4 的 GRIP 上下行只接受 0 张开、1 闭合，MCU 必须一起升级。取矿预抓取合并机械臂与开爪，闭爪目标保持 0.3 秒。保留三阶段和存矿交接。
+- 正式回放用 tools/benchmark/run.sh --experiment current，默认 B00 是历史对照。历史 [P0](tools/benchmark/P0.md)、[P1](tools/benchmark/P1.md)、[P1 扩展](tools/benchmark/P1-expanded.md) 保留。按用户要求停止 P2，未采用搜索参数改动。
+
+- 多矿提速先运行 [21:28 离线基准](tools/benchmark/README.md)。默认取现场参数，使用当前求解算法，保留存矿回零静止交接。逐次只改一项并记录成功率、规划耗时和计划动作耗时的变化，区分离线预测和实车验证。
+
 - 两种 debug 模式均应用 JSON。有效 mode 1 停业务视觉，2 取矿，3 兑矿。无效或过期反馈保留当前视觉组，MTC 与串口仍独立检查控制权。取矿需 YOLO 与 ICP 输入健康，锁框前不配准。
 - 多矿保留实测轴线并由六边形统一符号。observed_position_weight 默认 1，缺测矿沿用几何模型。外部取矿 plan/start 约定空手，清理指定活动矿，内部换矿和存矿另行处理。末矿拔离立即结束，场景附着保留。阶段衔接阈值为机械臂 0.005、夹爪 0.00005 m。保留 main 运动缩放、校验上限和串口配置。
 - 新消息需两机重建。诊断入口、时间含义与恢复限制见 MULTI_PICK.md。现场测时注意区分配置与测试脚本覆盖，模拟结果不代表实车性能。
 
 ## 2026-12-15 下位机启动
 
-- 串口 V0.3，TX 18 字节不变，RX 33 字节，偏移 29 STORE_DONE、30 START、31 CHK、32 帧尾。真机与模拟均不接收旧帧。HardwareStatus.start 为原始电平，start_sequence 为驱动逐帧统计的上升沿次数，仅 ROS 侧使用。只有稳定 mode 2、多矿、automatic=true 才通过 TaskManager 复用 start，忙时不排队。模拟电平话题为 /serial_driver/mock_start（std_msgs/UInt8）。两端需重建消息并升级 MCU。
+- 串口 V0.4，TX 18 字节不变，RX 33 字节，偏移 29 STORE_DONE、30 START、31 CHK、32 帧尾。真机与模拟均不接收旧帧。HardwareStatus.start 为原始电平，start_sequence 为驱动逐帧统计的上升沿次数，仅 ROS 侧使用。只有稳定 mode 2、多矿、automatic=true 才通过 TaskManager 复用 start，忙时不排队。模拟电平话题为 /serial_driver/mock_start（std_msgs/UInt8）。两端需重建消息并升级 MCU。
 
 ## 2026-12-15 多矿规划与诊断
 
@@ -35,7 +41,7 @@
 | --- | --- | --- |
 | 视觉取单个矿 | 已完成 | 保留已有能力，修改共享模块时注意兼容 |
 | 放矿／存矿 | 已有代码，独立入口与结构已重构；实机仍未验证 | 本轮按用户授权解耦，不扩展动作或宣称实机可用 |
-| 视觉取多个矿／六矿有序取放 | 已接入手动、自动三矿与模拟存矿 | V0.3 待 MCU 联调、实物验证与邻矿干涉验证 |
+| 视觉取多个矿／六矿有序取放 | 已接入手动、自动三矿与模拟存矿 | V0.4 待 MCU 联调、实物验证与邻矿干涉验证 |
 | 兑矿／能量单元装配 | 视觉定位已有离线验证；兑矿抓柱第一版已接入，装配动作未实现 | 当前先验证预抓取与前进夹紧，不能标记为实机抓柱或兑矿完成 |
 
 - “已有代码”“可用”“验证通过”必须区分。README、服务入口或预留模式不能证明功能可用。
@@ -118,7 +124,7 @@
 - 2026-12-06 用户确认将 pick.object_to_tcp_xyz／rpy 全部设为零，主 YAML 与 pick planner 默认值同步：抓取视觉输出物体原点，TCP 与物体坐标系同向；approach_axis 仍为 TCP +X，因此沿物体 +X 接近。移除这两项历史模型换算补偿，不改变 robot.tip_to_tcp 机械标定或 exchange 的 +Z 10 cm 抓取偏移；engineer_mtc 构建、YAML 参数核对及差异检查通过，本次抓取目标调整尚未进行实机验证。
 - 2026-12-06 用户明确取矿物体坐标统一为 URDF energy_link，PLY 仅保留在 ICP 内部配准／后处理及发布前的 PLY→URDF 换算。energy_link 原点为腰部碰撞盒中心，+Z 朝小头；视觉两个位姿话题（含约束前的 raw_object_poses）及 object_* TF 均为该物体定义，header.frame_id 另行指定表达参考系。MTC 视觉／手动目标、场景、附着和存矿沿用 energy_link；pick.extraction_axis 主 YAML 与代码默认值统一为 [0,0,-1]，取消历史 PLY 轴换算的小角度补偿。TCP 局部接近轴、机械工具标定及基座系存矿入槽方向各保持原定义，不将所有参考系混为物体系；兑矿继续采用科技核心／兑换柱的独立目标定义。
 - URDF 约定整理验证：engineer_mtc 构建、两份 YAML 解析及参数核对、差异检查通过；检查确认 MTC 不再残留 PLY 方向补偿，视觉已有发布前换算保持原样。未连接真实设备或进行本次抓取／拔矿的实机验证。
-- `ros2_ws/src/serial_driver/`：硬件、串口协议及模拟硬件；mode 2、3 均可启用自动控制发送；mode 2 对应取矿／存矿，mode 3 对应兑矿抓柱。统一使用 V0.3，见通信协议.md。上位机接入不证明 MCU 或实机已验证。
+- `ros2_ws/src/serial_driver/`：硬件、串口协议及模拟硬件；mode 2、3 均可启用自动控制发送；mode 2 对应取矿／存矿，mode 3 对应兑矿抓柱。统一使用 V0.4，见通信协议.md。上位机接入不证明 MCU 或实机已验证。
 - `ros2_ws/src/moveit_config/`、`ros2_ws/src/sim_controller/`：MoveIt 配置、模拟和 RViz 控制相关实现。
 - `assets/engineer/arm.urdf` 与 `assets/engineer/meshes/`：当前机器人模型；`assets/energy/`：矿模型；`assets/source/`：原始资料归档，不随意覆盖或重生成。
 - 旧工作区说明中提到的 `act_interfaces/action/PlanMotion.action`、旧 `assets/arm.urdf` 和早期实验／文档路径不代表当前仓库仍存在；使用前先查找，不以旧说明替代当前接口。
@@ -162,7 +168,7 @@
 - `pick.multi_target` 默认 false。mode 2 复用 plan、execute、next_stage 和自动 start，`multi_pick/workflow` 依据 pick_order 默认 [1,2,4]，每次按当前关节状态复用原取矿规划和阶段执行。整轮共用 task_id，前两次 WAITING_STORAGE，第三次拔离保持附着。场景只管理当前活动矿。任何失败或取消直接退出，不换矿、不恢复。
 - 2026-12-13 多矿手动整轮只 plan 一次，step 每矿 execute 加两次 next_stage，auto 每矿一次 execute。前两矿拔离后自动存矿并规划下一矿，停在 READY 等待下一次 execute。配置示例 config/multi_pick_step.json，保留原有 multi_pick.json 全自动示例。
 - 模拟验证通过手动分步、每矿连续、规划重播、第二矿取消、存矿失败及自动回归。离屏 Qt 加载实际 MTC 面板，以合成点云和模拟串口走完 1 次规划、3 次执行、6 次下一阶段。未接真实设备。
-- 2026-12-13 历史版本（已由 V0.3 替代）串口 V0.2 联调稿见 serial_driver/通信协议.md。真机与模拟端固定 V0.2，不兼容旧版，使用 TX 18 字节 [15] PICK_DONE、RX 32 字节 [29] STORE_DONE。各为 0 或存矿轮次 1/2，双方清零后接管，第三矿不交接。HardwareStatus 新增 pick_done、store_done。已做本机伪串口验证和模拟回归，未验证真实 MCU。
+- 2026-12-13 历史版本（已由 V0.4 替代）串口 V0.2 联调稿见 serial_driver/通信协议.md。真机与模拟端固定 V0.2，不兼容旧版，使用 TX 18 字节 [15] PICK_DONE、RX 32 字节 [29] STORE_DONE。各为 0 或存矿轮次 1/2，双方清零后接管，第三矿不交接。HardwareStatus 新增 pick_done、store_done。已做本机伪串口验证和模拟回归，未验证真实 MCU。
 - 模拟串口长期保留存矿交接与故障注入，StorageRequest 和 HardwareStatus 通过任务、代次和轮次对应。模拟时停用轨迹控制器，交还后确认新反馈再规划。真实串口与模拟端共用存矿轮次交接逻辑。存矿轨迹衔接和邻矿避碰留待后续。入口、离线验证与参数见 README。
 - 本轮 14 包构建、21 项 Python 测试、布局单测和 11 种模拟联调场景通过。合成半径 110 mm，普通与稀疏点云分别估计约 110.2 和 106.9 mm。未验证实拍、实机或真实下位机。
 

@@ -16,6 +16,8 @@
   <disable_collisions link1="link_4" link2="link_5" reason="Adjacent"/>
   <disable_collisions link1="link_5" link2="link_6" reason="Adjacent"/>
   <group name="gripper"><joint name="gripper_state_joint"/></group>
+  <!-- Execution only: MoveIt splits the synchronized trajectory across both controllers. -->
+  <group name="arm_with_gripper"><group name="arm_control"/><group name="gripper"/></group>
   <group_state name="open" group="gripper"><joint name="gripper_state_joint" value="0.01"/></group_state>
   <group_state name="closed" group="gripper"><joint name="gripper_state_joint" value="0"/></group_state>
   <end_effector name="gripper" parent_link="link_6" group="gripper" parent_group="arm_control"/>

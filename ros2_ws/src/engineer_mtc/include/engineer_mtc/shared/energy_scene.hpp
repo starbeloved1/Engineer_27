@@ -16,6 +16,9 @@ class EnergyScene
 public:
   /// 从 path 读取矿 URDF，使用 id 标识物体，frame 指定参考坐标系。
   EnergyScene(const std::string &path, const std::string &id, const std::string &frame);
+  /// 仅解析模型，不创建场景服务客户端。供在线场景与离线规划共用。
+  static moveit_msgs::msg::CollisionObject loadModel(const std::string &path, const std::string &id,
+                                                      const std::string &frame);
   /// 场景资源建立时固定的目标 ID。
   const std::string &objectId() const
   {

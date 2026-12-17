@@ -1,5 +1,6 @@
 #include "engineer_mtc/shared/planning_resources.hpp"
 #include "engineer_mtc/pick/search_policy.hpp"
+#include "engineer_mtc/pick/gripper_timing.hpp"
 #include "engineer_mtc/pick/planner.hpp"
 #include "engineer_mtc/node/parameters.hpp"
 #include "engineer_mtc/pick/task.hpp"
@@ -23,6 +24,12 @@ Settings readSettings(rclcpp::Node &node, const RobotSettings &robot, const std:
   using namespace parameters;
   Settings settings;
   settings.motion = motion(node, "pick", robot);
+  settings.time_priority = read(node, "pick.time_priority", true);
+  settings.parallel_open = read(node, "pick.parallel_open", true);
+  settings.close_ns = std::llround(positive(node, "pick.close_wait", .3, 2147483647.) * 1e9);
+  if (!settings.close_ns) throw std::invalid_argument("闭爪等待不足 1 ns");
+  settings.pregrasp = settings.approach = settings.extract = settings.gripper =
+      Scaling{robot.velocity_scale, robot.acceleration_scale};
   settings.object_to_tcp =
       xyzRpyTransform(read(node, "pick.object_to_tcp_xyz", std::vector<double>{0., 0., 0.}),
                       read(node, "pick.object_to_tcp_rpy", std::vector<double>{0., 0., 0.}));
@@ -149,6 +156,8 @@ PlanningResult solvePick(rclcpp::Node &node_, MtcSolver &solver_, PlanningInput 
   const auto node = node_.shared_from_this();
   auto &stats = input.stats;
   const bool first = stats.pick_index == 1;
+  const bool by_time = settings.time_priority;
+  int64_t best_ns = 0;
   SearchPolicy policy;
   policy.timeout = first ? settings.first_timeout : settings.total_timeout;
   policy.early = first && settings.early_stop;
@@ -396,6 +405,10 @@ PlanningResult solvePick(rclcpp::Node &node_, MtcSolver &solver_, PlanningInput 
       const auto metric = Clock::now();
       auto &row = rows.emplace_back();
       row.id = stats.candidates;
+      const auto times = trajectoryTimes(msg, c.serialized);
+      const auto duration = durationNs(executionTimes(times, settings.parallel_open, settings.close_ns));
+      row.motion_seconds = duration * 1e-9;
+      if (input.observe_candidate) input.observe_candidate(row.id, times);
       row.angle_deg = c.direction->degrees;
       row.ik_index = c.index;
       row.path_index = c.paths.size();
@@ -405,8 +418,10 @@ PlanningResult solvePick(rclcpp::Node &node_, MtcSolver &solver_, PlanningInput 
       row.max_step_deg = c.max_step;
       if (settings.details) travel(state, settings, msg, row);
       stats.diagnostic_seconds += seconds(metric);
-      if (!stats.selected_id || cost < stats.cost)
+      const bool better = by_time && duration != best_ns ? duration < best_ns : cost < stats.cost;
+      if (!stats.selected_id || better)
       {
+        best_ns = duration;
         if (!stats.selected_id) stats.first_solution_seconds = elapsed();
         stats.best_solution_seconds = elapsed();
         stats.selected_id = stats.candidates;
@@ -422,7 +437,7 @@ PlanningResult solvePick(rclcpp::Node &node_, MtcSolver &solver_, PlanningInput 
     bool converged = false;
     auto endRound = [&](unsigned previous) {
       ++stats.search_rounds;
-      converged = policy.observe(previous, stats.candidates, stats.cost);
+      converged = policy.observe(previous, stats.candidates, by_time ? best_ns * 1e-9 : stats.cost);
       publish();
     };
     // 每个方向首先尝试当前构型，再用不同种子搜索；只为通过后续验证的分支连接路径。
@@ -502,8 +517,11 @@ PlanningResult solvePick(rclcpp::Node &node_, MtcSolver &solver_, PlanningInput 
     result.preview.model_id = initial->getRobotModel()->getName();
     solver_.appendExecutionStages(result, best, *best.task->solutions().front());
     solver_.appendExecutionStages(result, selected.tail, *selected.tail.task->solutions().front());
-    solver_.appendPreview(result, best_message);
-    solver_.appendPreview(result, selected.serialized);
+    if (settings.close_ns > 0)
+      applyGripperTiming(result.stages.at(0).solution, result.stages.at(1).solution,
+                         settings.parallel_open, settings.close_ns);
+    for (const auto &stage : result.stages)
+      solver_.appendPreview(result, stage.solution);
     result.tasks.push_back(std::move(best.task));
     result.tasks.push_back(std::move(selected.tail.task));
     publish(true);

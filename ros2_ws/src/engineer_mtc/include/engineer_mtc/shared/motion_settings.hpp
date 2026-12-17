@@ -15,8 +15,8 @@ struct RobotSettings
   std::string base_frame;
   std::string gripper_group;
   Eigen::Isometry3d tip_to_tcp;
-  double velocity_scale{0.2};
-  double acceleration_scale{0.2};
+  double velocity_scale{1.0};
+  double acceleration_scale{1.0};
 };
 
 /// 通用运动能力的输入；由业务 planner 填写，不读取参数或识别任务类型。

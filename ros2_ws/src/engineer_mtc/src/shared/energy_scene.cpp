@@ -19,13 +19,21 @@ EnergyScene::EnergyScene(const std::string &path, const std::string &id, const s
       scene_client_(
           service_node_->create_client<moveit_msgs::srv::GetPlanningScene>("/get_planning_scene"))
 {
+  model_ = loadModel(path, id, frame);
+}
+
+moveit_msgs::msg::CollisionObject EnergyScene::loadModel(const std::string &path,
+                                                         const std::string &id,
+                                                         const std::string &frame)
+{
+  moveit_msgs::msg::CollisionObject object;
   urdf::Model model;
   if (!model.initFile(path))
     throw std::runtime_error("无法读取矿 URDF: " + path);
-  model_.id = id;
-  model_.header.frame_id = frame;
-  model_.operation = moveit_msgs::msg::CollisionObject::ADD;
-  model_.pose.orientation.w = 1;
+  object.id = id;
+  object.header.frame_id = frame;
+  object.operation = moveit_msgs::msg::CollisionObject::ADD;
+  object.pose.orientation.w = 1;
   for (const auto &collision : model.getRoot()->collision_array)
   {
     shape_msgs::msg::SolidPrimitive primitive;
@@ -50,11 +58,12 @@ EnergyScene::EnergyScene(const std::string &path, const std::string &id, const s
     pose.orientation.y = o.rotation.y;
     pose.orientation.z = o.rotation.z;
     pose.orientation.w = o.rotation.w;
-    model_.primitives.push_back(primitive);
-    model_.primitive_poses.push_back(pose);
+    object.primitives.push_back(primitive);
+    object.primitive_poses.push_back(pose);
   }
-  if (model_.primitives.size() != 3)
+  if (object.primitives.size() != 3)
     throw std::runtime_error("矿应有三个碰撞几何体");
+  return object;
 }
 
 // 在planningscene的指定位置加入矿

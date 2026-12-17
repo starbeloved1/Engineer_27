@@ -67,3 +67,8 @@ if(BUILD_TESTING)
   target_link_libraries(test_pick_search engineer_mtc_core)
 endif()
 ament_package()
+
+# Offline only. No move_group, action server, controller or hardware driver.
+add_executable(pick_benchmark src/benchmark.cpp)
+target_link_libraries(pick_benchmark engineer_mtc_core)
+install(TARGETS pick_benchmark DESTINATION lib/${PROJECT_NAME})

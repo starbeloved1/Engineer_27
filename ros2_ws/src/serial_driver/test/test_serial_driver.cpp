@@ -23,13 +23,13 @@ TEST(Protocol, JointOffsets)
   Feedback f;
   f.position = joints;
   f.velocity[0] = -3050 * kAngleUnit;
-  f.grip = 255;
+  f.grip = 1;
   f.grip_state = 1;
   f.mode = 2;
   const auto rx = encodeFeedback(f);
   EXPECT_EQ(rx[14], 0xf4);
   EXPECT_EQ(rx[15], 0x16);
-  EXPECT_EQ(rx[26], 255);
+  EXPECT_EQ(rx[26], 1);
   EXPECT_EQ(rx[27], 1);
   EXPECT_EQ(rx[28], 2);
   joints[0] = kPi + .1;
@@ -42,9 +42,9 @@ TEST(Protocol, StorageBytesAndChecksum)
   {
     auto tx = encodeCommand(JointValues{}, round);
     EXPECT_EQ(tx.size(), 18u);
-    EXPECT_EQ(tx[14], 255);
+    EXPECT_EQ(tx[14], 1);
     EXPECT_EQ(tx[15], round);
-    EXPECT_EQ(tx[16], (255 + round) & 255);
+    EXPECT_EQ(tx[16], 1 + round);
     EXPECT_EQ(tx[17], 13);
     JointValues q{};
     uint8_t decoded = 99;
@@ -70,6 +70,33 @@ TEST(Protocol, StorageBytesAndChecksum)
     EXPECT_FALSE(decodeFeedback(rx.data(), rx.size(), parsed));
   }
   EXPECT_THROW(encodeCommand(JointValues{}, 3), std::invalid_argument);
+}
+
+TEST(Protocol, BinaryGrip)
+{
+  JointValues q{}, decoded{};
+  uint8_t round{};
+  Feedback f, parsed;
+  for (double aperture : {0., .002, .005, .009, kGripperOpen})
+  {
+    q[6] = aperture;
+    auto tx = encodeCommand(q);
+    EXPECT_EQ(tx[14], aperture <= .005 ? 1 : 0);
+    ASSERT_TRUE(decodeCommand(tx, decoded, round));
+    f.grip = tx[14];
+    auto rx = encodeFeedback(f);
+    ASSERT_TRUE(decodeFeedback(rx.data(), rx.size(), parsed));
+    EXPECT_DOUBLE_EQ(decoded[6], f.grip ? 0. : kGripperOpen);
+    EXPECT_DOUBLE_EQ(parsed.position[6], decoded[6]);
+    tx[14] = 255;
+    tx[16] = checksum(tx.data()+2, 14);
+    EXPECT_FALSE(decodeCommand(tx, decoded, round));
+    rx[26] = 2;
+    rx[31] = checksum(rx.data()+2, 29);
+    EXPECT_FALSE(decodeFeedback(rx.data(), rx.size(), parsed));
+  }
+  f.grip = 255;
+  EXPECT_THROW(encodeFeedback(f), std::invalid_argument);
 }
 
 TEST(Protocol, StartByte)

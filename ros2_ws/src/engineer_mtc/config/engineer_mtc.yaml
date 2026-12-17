@@ -6,8 +6,8 @@ engineer_mtc:
       planning_group: arm_control
       tip_link: link_6
       gripper_group: gripper
-      velocity_scaling: 0.2 # 三种任务共用的速度比例
-      acceleration_scaling: 0.7 # 三种任务共用的加速度比例
+      velocity_scaling: 1.0 # 三种任务共用的速度比例
+      acceleration_scaling: 1.0 # 三种任务共用的加速度比例
       tip_to_tcp_xyz: [0.12, 0.0, 0.0] # TCP 沿 link_6 正 X 偏移
       tip_to_tcp_rpy: [0.0, 0.0, 0.0]
 
@@ -24,6 +24,9 @@ engineer_mtc:
       hardware_status_timeout: 0.2 # s，执行须有新鲜硬件状态
 
     pick:
+      time_priority: true # 完整动作时间优先，同分按原代价
+      parallel_open: true # 开爪与预抓取同步
+      close_wait: 0.3 # s，闭爪指令保持时间
       detection_topic: /vision/yolo/detections
       detection_max_age: 1.0 # 开始规划前只检查 YOLO 消息采集／接收时效，s
       multi_target: false # mode 2 多矿，手动可预览，执行需存矿协议

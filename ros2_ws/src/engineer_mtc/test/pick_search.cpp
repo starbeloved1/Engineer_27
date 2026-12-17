@@ -1,3 +1,5 @@
+#include "engineer_mtc/pick/gripper_timing.hpp"
+#include "engineer_mtc/pick/trajectory_time.hpp"
 #include "engineer_mtc/pick/search_policy.hpp"
 #include <gtest/gtest.h>
 #include "engineer_mtc/pick/continuity.hpp"
@@ -79,4 +81,66 @@ TEST(SearchPolicy, CountOnlyProductiveRounds)
   EXPECT_TRUE(p.observe(8, 9, 9.66));
   p.early = false;
   EXPECT_FALSE(p.observe(9, 10, 9.66));
+}
+
+
+TEST(PickTiming, SplitSegmentsAndSwitchModel)
+{
+  moveit_task_constructor_msgs::msg::Solution main, tail;
+  auto add = [](auto &solution, const char *name, int seconds) {
+    auto &t = solution.sub_trajectory.emplace_back().trajectory.joint_trajectory;
+    t.joint_names.emplace_back(name);
+    t.points.emplace_back().time_from_start.sec = seconds;
+  };
+  add(main, "gripper_state_joint", 1);
+  add(main, "link_1_joint", 2);
+  add(tail, "link_2_joint", 3);
+  add(tail, "gripper_state_joint", 1);
+  tail.sub_trajectory.emplace_back(); // scene-only attachment
+  add(tail, "link_3_joint", 4);
+  const auto times = engineer_mtc::pick::trajectoryTimes(main, tail);
+  EXPECT_EQ(times[2], 3000000000LL);
+  EXPECT_EQ(times[4], 4000000000LL);
+  EXPECT_EQ(engineer_mtc::pick::durationNs(times), 11000000000LL);
+  EXPECT_EQ(engineer_mtc::pick::durationNs(engineer_mtc::pick::executionTimes(times, true, 300000000)), 9300000000LL);
+}
+
+TEST(PickTiming, SynchronizedOpenAndImmediateClose)
+{
+  using namespace engineer_mtc::pick;
+  moveit_task_constructor_msgs::msg::Solution pregrasp, grasp;
+  auto &open = pregrasp.sub_trajectory.emplace_back();
+  open.scene_diff.is_diff = true;
+  open.trajectory.joint_trajectory.joint_names = {"gripper_state_joint"};
+  open.trajectory.joint_trajectory.points.resize(2);
+  auto &arm = pregrasp.sub_trajectory.emplace_back().trajectory.joint_trajectory;
+  arm.joint_names = {"a", "b", "c", "d", "e", "f"};
+  arm.points.resize(2);
+  for (auto &p : arm.points)
+  {
+    p.positions.resize(6);
+    p.velocities.resize(6);
+    p.accelerations.resize(6);
+  }
+  arm.points.back().time_from_start.sec = 2;
+  auto &close = grasp.sub_trajectory.emplace_back().trajectory.joint_trajectory;
+  close.joint_names = {"gripper_state_joint"};
+  close.points.resize(3);
+  applyGripperTiming(pregrasp, grasp, true, 350000000);
+  EXPECT_TRUE(pregrasp.sub_trajectory.front().scene_diff.is_diff);
+  EXPECT_TRUE(pregrasp.sub_trajectory.front().trajectory.joint_trajectory.points.empty());
+  EXPECT_EQ(pregrasp.sub_trajectory.back().execution_info.controller_names.size(), 2u);
+  ASSERT_EQ(arm.joint_names.size(), 7u);
+  for (const auto &p : arm.points)
+  {
+    EXPECT_DOUBLE_EQ(p.positions.back(), .01);
+    EXPECT_EQ(p.velocities.size(), 7u);
+    EXPECT_EQ(p.accelerations.size(), 7u);
+  }
+  EXPECT_EQ(arm.points.back().time_from_start.sec, 2);
+  ASSERT_EQ(close.points.size(), 2u);
+  EXPECT_DOUBLE_EQ(close.points.front().positions.at(0), 0.);
+  EXPECT_DOUBLE_EQ(close.points.back().positions.at(0), 0.);
+  EXPECT_EQ(close.points.back().time_from_start.nanosec, 350000000u);
+  EXPECT_EQ(durationNs(executionTimes({1, 2, 3, 4, 5}, false, 350000000)), 350000011);
 }

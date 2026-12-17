@@ -1,0 +1,512 @@
+{
+  "successes": 10,
+  "runs": 10,
+  "metrics": {
+    "first_plan_s": {
+      "median": 0.3943289775,
+      "p95": 0.447321369,
+      "worst": 0.447321369
+    },
+    "compute_s": {
+      "median": 2.4755037790000003,
+      "p95": 2.518138405,
+      "worst": 2.518138405
+    },
+    "open": {
+      "median": 0.998037289,
+      "p95": 0.998037289,
+      "worst": 0.998037289
+    },
+    "pregrasp": {
+      "median": 8.7745375275,
+      "p95": 8.902003410999999,
+      "worst": 8.902003410999999
+    },
+    "approach": {
+      "median": 3.6665886275,
+      "p95": 3.727322271,
+      "worst": 3.727322271
+    },
+    "close": {
+      "median": 2.999999997,
+      "p95": 2.999999997,
+      "worst": 2.999999997
+    },
+    "extract": {
+      "median": 4.6748131905,
+      "p95": 4.684695081,
+      "worst": 4.684695081
+    },
+    "motion_s": {
+      "median": 21.114000097,
+      "p95": 21.292341455,
+      "worst": 21.292341455
+    },
+    "fastest_s": {
+      "median": 18.887967689,
+      "p95": 18.888201731,
+      "worst": 18.888201731
+    }
+  },
+  "trials": [
+    {
+      "run": 1,
+      "success": true,
+      "motion_s": 21.292052103,
+      "fastest_s": 18.88789737,
+      "first_plan_s": 0.396035652,
+      "compute_s": 2.321993624,
+      "open": 0.998037289,
+      "pregrasp": 8.901714059,
+      "approach": 3.727322271,
+      "close": 2.999999997,
+      "extract": 4.664978487
+    },
+    {
+      "run": 2,
+      "success": true,
+      "motion_s": 21.292341455,
+      "fastest_s": 18.888201731,
+      "first_plan_s": 0.392622303,
+      "compute_s": 2.369231567,
+      "open": 0.998037289,
+      "pregrasp": 8.902003410999999,
+      "approach": 3.727322271,
+      "close": 2.999999997,
+      "extract": 4.664978487
+    },
+    {
+      "run": 3,
+      "success": true,
+      "motion_s": 20.935835547,
+      "fastest_s": 18.887977204,
+      "first_plan_s": 0.349968909,
+      "compute_s": 2.5029770510000002,
+      "open": 0.998037289,
+      "pregrasp": 8.64729539,
+      "approach": 3.605854977,
+      "close": 2.999999997,
+      "extract": 4.684647894
+    },
+    {
+      "run": 4,
+      "success": true,
+      "motion_s": 20.935953325,
+      "fastest_s": 18.887858416,
+      "first_plan_s": 0.372554306,
+      "compute_s": 2.487848226,
+      "open": 0.998037289,
+      "pregrasp": 8.647366132999998,
+      "approach": 3.605854825,
+      "close": 2.999999997,
+      "extract": 4.684695081
+    },
+    {
+      "run": 5,
+      "success": true,
+      "motion_s": 20.935917126,
+      "fastest_s": 18.887958174,
+      "first_plan_s": 0.326710995,
+      "compute_s": 2.268015676,
+      "open": 0.998037289,
+      "pregrasp": 8.647372362999999,
+      "approach": 3.605812712,
+      "close": 2.999999997,
+      "extract": 4.684694765
+    },
+    {
+      "run": 6,
+      "success": true,
+      "motion_s": 21.29199423,
+      "fastest_s": 18.88808244,
+      "first_plan_s": 0.421004887,
+      "compute_s": 2.511139274,
+      "open": 0.998037289,
+      "pregrasp": 8.901656186,
+      "approach": 3.727322271,
+      "close": 2.999999997,
+      "extract": 4.664978487
+    },
+    {
+      "run": 7,
+      "success": true,
+      "motion_s": 20.936005964,
+      "fastest_s": 18.888007929,
+      "first_plan_s": 0.406519119,
+      "compute_s": 2.410089241,
+      "open": 0.998037289,
+      "pregrasp": 8.647418869,
+      "approach": 3.605854984,
+      "close": 2.999999997,
+      "extract": 4.684694825
+    },
+    {
+      "run": 8,
+      "success": true,
+      "motion_s": 21.292268959,
+      "fastest_s": 18.887923846,
+      "first_plan_s": 0.40989878,
+      "compute_s": 2.518138405,
+      "open": 0.998037289,
+      "pregrasp": 8.901930915,
+      "approach": 3.727322271,
+      "close": 2.999999997,
+      "extract": 4.664978487
+    },
+    {
+      "run": 9,
+      "success": true,
+      "motion_s": 20.935925122,
+      "fastest_s": 18.887884146,
+      "first_plan_s": 0.378596102,
+      "compute_s": 2.463159332,
+      "open": 0.998037289,
+      "pregrasp": 8.647338112,
+      "approach": 3.605854979,
+      "close": 2.999999997,
+      "extract": 4.684694745
+    },
+    {
+      "run": 10,
+      "success": true,
+      "motion_s": 21.292057775000004,
+      "fastest_s": 18.887998548,
+      "first_plan_s": 0.447321369,
+      "compute_s": 2.510874475,
+      "open": 0.998037289,
+      "pregrasp": 8.901719731,
+      "approach": 3.727322271,
+      "close": 2.999999997,
+      "extract": 4.664978487
+    }
+  ],
+  "revision": "3a227e726dca3ab78f816884472fd1ea0599326e",
+  "dirty": true,
+  "profile": "recorded",
+  "model_sha256": "a2354779d57a58d18ca09e7dbd413fd80c654c646e8cc7dd90689946a0f089eb",
+  "binary_sha256": "d6d2d5711c79956b1062e4a85c13b816ce74679c36aeadcbfc9fa2a439ff84e3",
+  "comparison": null,
+  "input": {
+    "source": "5843601:logs/20261215_212801_460399/task_001",
+    "layout": {
+      "header": {
+        "stamp": {
+          "sec": 1797341300,
+          "nanosec": 423242676
+        },
+        "frame_id": "base_link"
+      },
+      "token": 1797341299052148579,
+      "valid": true,
+      "station_pose": {
+        "position": {
+          "x": 0.4406653046607971,
+          "y": 0.049469489604234695,
+          "z": 0.49214133620262146
+        },
+        "orientation": {
+          "x": 0.6772240996360779,
+          "y": 0.004688813351094723,
+          "z": 0.7356037497520447,
+          "w": -0.015254117548465729
+        }
+      },
+      "radius": 0.14797174545762828,
+      "poses": [
+        {
+          "position": {
+            "x": 0.4284917116165161,
+            "y": 0.047088444232940674,
+            "z": 0.6395922303199768
+          },
+          "orientation": {
+            "x": 0.9990200996398926,
+            "y": 0.014101781882345676,
+            "z": 0.04128066077828407,
+            "w": -0.007470798213034868
+          }
+        },
+        {
+          "position": {
+            "x": 0.4382682144641876,
+            "y": -0.07980304956436157,
+            "z": 0.5641031265258789
+          },
+          "orientation": {
+            "x": -0.861441433429718,
+            "y": -0.03285283222794533,
+            "z": -0.028699209913611412,
+            "w": 0.5059799551963806
+          }
+        },
+        {
+          "position": {
+            "x": 0.45044180750846863,
+            "y": -0.07742200791835785,
+            "z": 0.41665223240852356
+          },
+          "orientation": {
+            "x": -0.49304017424583435,
+            "y": -0.042800989001989365,
+            "z": -0.00842782948166132,
+            "w": 0.8689122200012207
+          }
+        },
+        {
+          "position": {
+            "x": 0.4528388977050781,
+            "y": 0.05185053497552872,
+            "z": 0.3446904122829437
+          },
+          "orientation": {
+            "x": 0.007470798213034868,
+            "y": -0.04128066077828407,
+            "z": 0.014101781882345676,
+            "w": 0.9990200996398926
+          }
+        },
+        {
+          "position": {
+            "x": 0.4430623948574066,
+            "y": 0.17874203622341156,
+            "z": 0.4201795160770416
+          },
+          "orientation": {
+            "x": 0.5059800148010254,
+            "y": -0.02869921177625656,
+            "z": 0.03285283222794533,
+            "w": 0.8614413738250732
+          }
+        },
+        {
+          "position": {
+            "x": 0.4308888018131256,
+            "y": 0.17636097967624664,
+            "z": 0.567630410194397
+          },
+          "orientation": {
+            "x": 0.8689122200012207,
+            "y": -0.00842782948166132,
+            "z": 0.042800989001989365,
+            "w": 0.49304017424583435
+          }
+        }
+      ],
+      "observed": [
+        false,
+        true,
+        true,
+        false,
+        true,
+        true
+      ],
+      "observation_count": 4,
+      "fitting_error": 0.0028475609829239274,
+      "samples": 5
+    },
+    "parameters": {
+      "pick.approach_axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "pick.approach_half_angle_deg": 30.0,
+      "pick.approach_step_deg": 10.0,
+      "pick.background_planning": true,
+      "pick.cartesian_step": 0.005,
+      "pick.detection_max_age": 1.0,
+      "pick.detection_topic": "/vision/yolo/detections",
+      "pick.extraction_axis": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "pick.extraction_distance": 0.15,
+      "pick.first_pick_early_stop": true,
+      "pick.first_pick_timeout": 5.0,
+      "pick.include_approach": true,
+      "pick.jump_threshold": 4.0,
+      "pick.max_ik_solutions": 20,
+      "pick.max_joint_step_deg": 10.0,
+      "pick.max_pick_candidates": 20,
+      "pick.max_target_age": 2.0,
+      "pick.min_cost_improvement": 0.02,
+      "pick.min_pick_candidates": 8,
+      "pick.multi_target": true,
+      "pick.object_to_tcp_rpy": [
+        3.141592653589793,
+        0.0,
+        0.0
+      ],
+      "pick.object_to_tcp_xyz": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "pick.paths_per_ik": 2,
+      "pick.pick_order": [
+        2,
+        4,
+        5
+      ],
+      "pick.planner_id": "RRTConnectkConfigDefault",
+      "pick.planning_attempts": 10,
+      "pick.planning_pipeline": "ompl",
+      "pick.planning_time": 5.0,
+      "pick.planning_total_timeout": 7.0,
+      "pick.pose_topic": "/vision/icp/object_poses",
+      "pick.pregrasp_distance": 0.12,
+      "pick.record_candidate_details": true,
+      "pick.stagnation_rounds": 2,
+      "pick.storage_first": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "pick.storage_second": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "pick.storage_timeout": 10.0,
+      "pick.target_average_max_age": 5.0,
+      "pick.target_average_samples": 5,
+      "pick.target_index": 0,
+      "pick.touch_links": [
+        "link_6"
+      ],
+      "robot.acceleration_scaling": 1.0,
+      "robot.base_frame": "base_link",
+      "robot.gripper_group": "gripper",
+      "robot.planning_group": "arm_control",
+      "robot.tip_link": "link_6",
+      "robot.tip_to_tcp_rpy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "robot.tip_to_tcp_xyz": [
+        0.12,
+        0.0,
+        0.0
+      ],
+      "robot.velocity_scaling": 1.0
+    },
+    "joint_stamp": {
+      "sec": 1797341302,
+      "nanosec": 43693756
+    },
+    "first": [
+      0.0,
+      -0.003316125578789226,
+      -0.20577431881013145,
+      0.0,
+      0.0008726646259971647,
+      -0.013439035240356336,
+      3.921568627450966e-05
+    ],
+    "first_source": "first recorded execution sample (approximate planning start)"
+  },
+  "settings": {
+    "pick.detection_topic": "/vision/yolo/detections",
+    "pick.detection_max_age": 1.0,
+    "pick.multi_target": true,
+    "pick.pick_order": [
+      2,
+      4,
+      5
+    ],
+    "pick.storage_timeout": 10.0,
+    "pick.pose_topic": "/vision/icp/object_poses",
+    "pick.target_index": 0,
+    "pick.target_average_samples": 5,
+    "pick.target_average_max_age": 5.0,
+    "pick.max_target_age": 2.0,
+    "pick.planning_pipeline": "ompl",
+    "pick.planner_id": "RRTConnectkConfigDefault",
+    "pick.planning_time": 5.0,
+    "pick.planning_attempts": 10,
+    "pick.max_ik_solutions": 20,
+    "pick.approach_half_angle_deg": 30.0,
+    "pick.approach_step_deg": 10.0,
+    "pick.paths_per_ik": 2,
+    "pick.max_pick_candidates": 20,
+    "pick.planning_total_timeout": 7.0,
+    "pick.first_pick_timeout": 5.0,
+    "pick.first_pick_early_stop": true,
+    "pick.min_pick_candidates": 8,
+    "pick.stagnation_rounds": 2,
+    "pick.min_cost_improvement": 0.02,
+    "pick.background_planning": true,
+    "pick.record_candidate_details": true,
+    "pick.jump_threshold": 4.0,
+    "pick.max_joint_step_deg": 10.0,
+    "pick.cartesian_step": 0.005,
+    "pick.object_to_tcp_xyz": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "pick.object_to_tcp_rpy": [
+      3.141592653589793,
+      0.0,
+      0.0
+    ],
+    "pick.approach_axis": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "pick.pregrasp_distance": 0.12,
+    "pick.include_approach": true,
+    "pick.touch_links": [
+      "link_6"
+    ],
+    "pick.extraction_axis": [
+      0.0,
+      0.0,
+      -1.0
+    ],
+    "pick.extraction_distance": 0.15,
+    "robot.base_frame": "base_link",
+    "robot.planning_group": "arm_control",
+    "robot.tip_link": "link_6",
+    "robot.gripper_group": "gripper",
+    "robot.velocity_scaling": 1.0,
+    "robot.acceleration_scaling": 1.0,
+    "robot.tip_to_tcp_xyz": [
+      0.12,
+      0.0,
+      0.0
+    ],
+    "robot.tip_to_tcp_rpy": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "scene.object_id": "energy",
+    "scene.energy_urdf": "",
+    "pick.storage_first": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "pick.storage_second": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
+  }
+}

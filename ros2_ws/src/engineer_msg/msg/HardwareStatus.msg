@@ -9,6 +9,7 @@ bool feedback_valid
 bool faulted
 bool tx_enabled
 uint8 mode
+# Binary GRIP feedback: 0 open, 1 closed. See gripper_state for arrival.
 uint8 gripper_position
 uint8 gripper_state
 uint64 control_epoch

@@ -1,4 +1,4 @@
-"""Exercise the V0.3 handoff through a private PTY, never a physical port."""
+"""Exercise the V0.4 handoff through a private PTY, never a physical port."""
 import os
 from pathlib import Path
 import pty

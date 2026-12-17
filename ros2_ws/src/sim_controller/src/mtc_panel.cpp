@@ -355,6 +355,9 @@ void MtcPanel::showDiagnostics()
   if (d.final_report && d.selected_id)
     html += QString("<br>选中 #%1 · %2° · 代价 %3").arg(d.selected_id)
         .arg(number(d.angle_deg, 0), number(d.cost, 3));
+  for (const auto &candidate : d.paths)
+    if (candidate.id == d.selected_id && candidate.motion_seconds > 0.)
+      html += QString("<br>预计动作 %1 s").arg(number(candidate.motion_seconds, 2));
   if (details_->isChecked())
   {
     html += QString("<br>第 %1 次 · 预算 %2 s · %3").arg(d.plan_attempt)

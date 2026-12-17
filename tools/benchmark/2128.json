@@ -1,0 +1,227 @@
+{
+  "source": "5843601:logs/20261215_212801_460399/task_001",
+  "layout": {
+    "header": {
+      "stamp": {
+        "sec": 1797341300,
+        "nanosec": 423242676
+      },
+      "frame_id": "base_link"
+    },
+    "token": 1797341299052148579,
+    "valid": true,
+    "station_pose": {
+      "position": {
+        "x": 0.4406653046607971,
+        "y": 0.049469489604234695,
+        "z": 0.49214133620262146
+      },
+      "orientation": {
+        "x": 0.6772240996360779,
+        "y": 0.004688813351094723,
+        "z": 0.7356037497520447,
+        "w": -0.015254117548465729
+      }
+    },
+    "radius": 0.14797174545762828,
+    "poses": [
+      {
+        "position": {
+          "x": 0.4284917116165161,
+          "y": 0.047088444232940674,
+          "z": 0.6395922303199768
+        },
+        "orientation": {
+          "x": 0.9990200996398926,
+          "y": 0.014101781882345676,
+          "z": 0.04128066077828407,
+          "w": -0.007470798213034868
+        }
+      },
+      {
+        "position": {
+          "x": 0.4382682144641876,
+          "y": -0.07980304956436157,
+          "z": 0.5641031265258789
+        },
+        "orientation": {
+          "x": -0.861441433429718,
+          "y": -0.03285283222794533,
+          "z": -0.028699209913611412,
+          "w": 0.5059799551963806
+        }
+      },
+      {
+        "position": {
+          "x": 0.45044180750846863,
+          "y": -0.07742200791835785,
+          "z": 0.41665223240852356
+        },
+        "orientation": {
+          "x": -0.49304017424583435,
+          "y": -0.042800989001989365,
+          "z": -0.00842782948166132,
+          "w": 0.8689122200012207
+        }
+      },
+      {
+        "position": {
+          "x": 0.4528388977050781,
+          "y": 0.05185053497552872,
+          "z": 0.3446904122829437
+        },
+        "orientation": {
+          "x": 0.007470798213034868,
+          "y": -0.04128066077828407,
+          "z": 0.014101781882345676,
+          "w": 0.9990200996398926
+        }
+      },
+      {
+        "position": {
+          "x": 0.4430623948574066,
+          "y": 0.17874203622341156,
+          "z": 0.4201795160770416
+        },
+        "orientation": {
+          "x": 0.5059800148010254,
+          "y": -0.02869921177625656,
+          "z": 0.03285283222794533,
+          "w": 0.8614413738250732
+        }
+      },
+      {
+        "position": {
+          "x": 0.4308888018131256,
+          "y": 0.17636097967624664,
+          "z": 0.567630410194397
+        },
+        "orientation": {
+          "x": 0.8689122200012207,
+          "y": -0.00842782948166132,
+          "z": 0.042800989001989365,
+          "w": 0.49304017424583435
+        }
+      }
+    ],
+    "observed": [
+      false,
+      true,
+      true,
+      false,
+      true,
+      true
+    ],
+    "observation_count": 4,
+    "fitting_error": 0.0028475609829239274,
+    "samples": 5
+  },
+  "parameters": {
+    "pick.approach_axis": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "pick.approach_half_angle_deg": 30.0,
+    "pick.approach_step_deg": 10.0,
+    "pick.background_planning": true,
+    "pick.cartesian_step": 0.005,
+    "pick.detection_max_age": 1.0,
+    "pick.detection_topic": "/vision/yolo/detections",
+    "pick.extraction_axis": [
+      0.0,
+      0.0,
+      -1.0
+    ],
+    "pick.extraction_distance": 0.15,
+    "pick.first_pick_early_stop": true,
+    "pick.first_pick_timeout": 5.0,
+    "pick.include_approach": true,
+    "pick.jump_threshold": 4.0,
+    "pick.max_ik_solutions": 20,
+    "pick.max_joint_step_deg": 10.0,
+    "pick.max_pick_candidates": 20,
+    "pick.max_target_age": 2.0,
+    "pick.min_cost_improvement": 0.02,
+    "pick.min_pick_candidates": 8,
+    "pick.multi_target": true,
+    "pick.object_to_tcp_rpy": [
+      3.141592653589793,
+      0.0,
+      0.0
+    ],
+    "pick.object_to_tcp_xyz": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "pick.paths_per_ik": 2,
+    "pick.pick_order": [
+      2,
+      4,
+      5
+    ],
+    "pick.planner_id": "RRTConnectkConfigDefault",
+    "pick.planning_attempts": 10,
+    "pick.planning_pipeline": "ompl",
+    "pick.planning_time": 5.0,
+    "pick.planning_total_timeout": 7.0,
+    "pick.pose_topic": "/vision/icp/object_poses",
+    "pick.pregrasp_distance": 0.12,
+    "pick.record_candidate_details": true,
+    "pick.stagnation_rounds": 2,
+    "pick.storage_first": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "pick.storage_second": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "pick.storage_timeout": 10.0,
+    "pick.target_average_max_age": 5.0,
+    "pick.target_average_samples": 5,
+    "pick.target_index": 0,
+    "pick.touch_links": [
+      "link_6"
+    ],
+    "robot.acceleration_scaling": 1.0,
+    "robot.base_frame": "base_link",
+    "robot.gripper_group": "gripper",
+    "robot.planning_group": "arm_control",
+    "robot.tip_link": "link_6",
+    "robot.tip_to_tcp_rpy": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "robot.tip_to_tcp_xyz": [
+      0.12,
+      0.0,
+      0.0
+    ],
+    "robot.velocity_scaling": 1.0
+  },
+  "joint_stamp": {
+    "sec": 1797341302,
+    "nanosec": 43693756
+  },
+  "first": [
+    0.0,
+    -0.003316125578789226,
+    -0.20577431881013145,
+    0.0,
+    0.0008726646259971647,
+    -0.013439035240356336,
+    3.921568627450966e-05
+  ],
+  "first_source": "first recorded execution sample (approximate planning start)"
+}

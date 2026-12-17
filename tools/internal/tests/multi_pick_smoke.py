@@ -14,7 +14,7 @@ import yaml
 from engineer_msg.msg import HardwareStatus, MineralLayout, StorageRequest, TaskStatus as S, VisionFrame, VisionHealth
 from engineer_msg.srv import TargetLock
 from geometry_msgs.msg import Pose
-from engineer_msg.msg import PickDiagnostics, IcpDiagnostics, PickQueueStatus
+from engineer_msg.msg import ExecutionDiagnostics, PickDiagnostics, IcpDiagnostics, PickQueueStatus
 from vision_msgs.msg import Detection2DArray
 from std_srvs.srv import Trigger
 from std_msgs.msg import UInt8
@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('case', choices=['serial_start', 'start_retry', 'scene_change', 'brief', 'background_cancel', 'forecast_fail2', 'forecast_fail3', 'replan', 'serial', 'nonzero',
+    parser.add_argument('case', choices=['close_cancel', 'serial_start', 'start_retry', 'scene_change', 'brief', 'background_cancel', 'forecast_fail2', 'forecast_fail3', 'replan', 'serial', 'nonzero',
                                          'multi_pause_cancel', 'cloud','sparse', 'success', 'cancel', 'fail', 'timeout', 'pick', 'exchange',
                                          'roi', 'manual', 'stale', 'plan_fail', 'multi_step', 'multi_continuous',
                                          'multi_cancel', 'multi_fail', 'multi_preview', 'budget', 'planning_cancel',
@@ -35,7 +35,7 @@ def main():
     x,z = args.center
     if os.environ.get('ROS_LOCALHOST_ONLY') != '1' or not int(os.environ.get('ROS_DOMAIN_ID', 0)):
         raise SystemExit('Set ROS_LOCALHOST_ONLY=1 and an isolated nonzero ROS_DOMAIN_ID')
-    multi = case not in ('pick', 'exchange', 'place', 'place_fixture', 'manual', 'manual_continuous', 'roi')
+    multi = case not in ('close_cancel', 'pick', 'exchange', 'place', 'place_fixture', 'manual', 'manual_continuous', 'roi')
     manual = case in ('manual', 'manual_continuous', 'place', 'place_fixture') or case.startswith('multi_')
     step = case not in ('multi_continuous', 'manual_continuous', 'place', 'place_fixture')
     mode = 3 if case == 'exchange' else 2
@@ -55,6 +55,9 @@ def main():
     node.create_subscription(HardwareStatus, '/serial_driver/status', hw.append, q)
     node.create_subscription(StorageRequest, '/serial_driver/storage_request', requests.append, 10)
     diagnostics = []
+    executions = []
+    node.create_subscription(ExecutionDiagnostics, '/engineer_mtc/execution_diagnostics',
+                             executions.append, 16)
     queues = []
     node.create_subscription(PickQueueStatus, "/engineer_mtc/pick_queue_status", queues.append, q)
     node.create_subscription(PickDiagnostics, '/engineer_mtc/pick_diagnostics', diagnostics.append, q)
@@ -273,6 +276,11 @@ def main():
                 applied = apply.call_async(req)
                 wait(applied.done)
                 assert applied.result().success
+            if case == 'close_cancel':
+                wait(lambda: statuses[-1].phase == S.EXECUTING and statuses[-1].stage == 2
+                     and hw[-1].gripper_position == 0)
+                wait(lambda: hw[-1].gripper_position == 1)
+                call('cancel')
             if case == 'background_cancel':
                 wait(lambda: queues and queues[-1].plans[1].state == 1)
                 call('cancel')
@@ -341,7 +349,10 @@ def main():
                 settle()
                 assert statuses[-1].phase == S.SUCCEEDED
             assert len(locks) == final.task_id == (2 if case == 'start_retry' else 1)
-            if case.startswith('forecast_fail'):
+            if case == 'close_cancel':
+                assert final.phase == S.CANCELED and not requests
+                assert not any(x.stage == 3 for x in statuses)
+            elif case.startswith('forecast_fail'):
                 index = int(case[-1])
                 assert final.phase == S.FAILED and final.pick_index == index
                 assert '预规划失败' in final.message
@@ -375,9 +386,27 @@ def main():
                         assert len(d.joint_travel_rad) == 6 and d.tcp_length > 0
                     else:
                         assert len(d.paths) == d.candidates
-                        assert d.paths[d.selected_id-1].cost == d.cost == min(r.cost for r in d.paths)
+                        for report in diagnostics:
+                            if report.final_report and report.paths:
+                                best = min(report.paths, key=lambda r: (r.motion_seconds, r.cost))
+                                assert best.id == report.selected_id and best.cost == report.cost
+                        assert d.paths[d.selected_id-1].cost == d.cost
                         assert all(abs(r.pregrasp_cost + r.tail_cost - r.cost) < 1e-8 for r in d.paths)
                     assert d.vision_token == final.vision_token
+                    if case in ('success', 'multi_step', 'manual', 'pick', 'place_fixture'):
+                        wait(lambda: len(executions) >= (9 if multi else 3), 3)
+                        assert {m.gripper_position for m in hw} == {0, 1}
+                        for diag in (x for x in diagnostics if x.final_report and x.paths):
+                            stages = [x for x in executions if x.pick_index == diag.pick_index]
+                            assert [x.stage for x in stages] == [1, 2, 3]
+                            assert len(stages[0].segments) == 1
+                            assert len(stages[0].segments[0].joint_names) == 7
+                            assert stages[0].segments[0].joint_names[-1] == 'gripper_state_joint'
+                            close = stages[1].segments[-1]
+                            assert close.name == 'close' and abs(close.planned_seconds - .3) < 1e-8
+                            assert stages[1].result_seconds >= .3
+                            assert abs(sum(x.planned_seconds for x in stages) -
+                                       diag.paths[diag.selected_id-1].motion_seconds) < 1e-7
                     print(d, flush=True)
                 if multi:
                     p1, p2, p3 = queues[-1].plans
