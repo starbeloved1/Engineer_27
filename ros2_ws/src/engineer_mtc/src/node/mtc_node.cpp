@@ -30,6 +30,10 @@ MtcNode::MtcNode(const rclcpp::NodeOptions &options) : Node("engineer_mtc", opti
   const auto zero = std::vector<double>{0, 0, 0};
   runtime_.robot_.tip_to_tcp = xyzRpyTransform(read(*this, "robot.tip_to_tcp_xyz", zero),
                                                read(*this, "robot.tip_to_tcp_rpy", zero));
+  // 和 move_group 共用 moveit_controllers.yaml，缺少配置时禁止静默回退到不同阈值。
+  runtime_.start_tolerance_ = get_parameter("trajectory_execution.allowed_start_tolerance").as_double();
+  if (!std::isfinite(runtime_.start_tolerance_) || runtime_.start_tolerance_ <= 0.)
+    throw std::invalid_argument("trajectory_execution.allowed_start_tolerance 须为有限正数");
   runtime_.max_joint_age_ = parameters::positive(*this, "execution.max_joint_age", 1.0);
   runtime_.hardware_timeout_ = parameters::positive(*this, "execution.hardware_status_timeout", .1);
   runtime_.automatic_ = read(*this, "execution.automatic", false);

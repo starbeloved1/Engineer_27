@@ -118,10 +118,10 @@ void TaskExecutor::checkStart(const moveit_task_constructor_msgs::msg::Solution 
     if (!gripper)
       delta = std::atan2(std::sin(delta), std::cos(delta));
     // 串口联调期间，仅对机械臂关节检查起点位置偏差。
-    // const double tolerance = gripper ? 1e-4 : 0.1;
-    // if (std::abs(delta) > tolerance)
-    if (!gripper && std::abs(delta) > 0.1)
-      throw std::runtime_error("实际起点偏离规划: " + start.name[i]);
+    if (!gripper && std::abs(delta) > runtime_.start_tolerance_)
+      throw std::runtime_error("实际起点偏离规划: " + start.name[i] + " 偏差=" +
+                               std::to_string(std::abs(delta)) + " rad，容差=" +
+                               std::to_string(runtime_.start_tolerance_) + " rad");
   }
 }
 

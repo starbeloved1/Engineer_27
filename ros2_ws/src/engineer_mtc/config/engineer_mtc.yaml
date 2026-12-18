@@ -58,7 +58,7 @@ engineer_mtc:
       max_joint_step_deg: 10.0 # 笛卡尔 IK 逐关节步长上限
       cartesian_step: 0.005 # m，直线插值步长
       object_to_tcp_xyz: [0.0, 0.0, 0.0] # m，抓取视觉输出的物体原点
-      object_to_tcp_rpy: [0.0, 0.0, 0.0] # rad，TCP 与物体坐标系同向
+      object_to_tcp_rpy: [3.141592653589793, 0.0, 0.0] # rad，绕矿 X 翻转 180°，TCP +Z 对齐矿 -Z
       approach_axis: [1.0, 0.0, 0.0] # TCP 坐标系下的接近方向
       pregrasp_distance: 0.12 # m
       include_approach: true

@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('case', choices=['recover', 'close_cancel', 'serial_start', 'start_retry', 'scene_change', 'brief', 'background_cancel', 'forecast_fail2', 'forecast_fail3', 'replan', 'serial', 'nonzero',
+    parser.add_argument('case', choices=['recover', 'close_cancel', 'serial_start', 'start_retry', 'scene_change', 'brief', 'background_cancel', 'forecast_fail2', 'forecast_fail3', 'replan', 'reuse_offset', 'serial', 'nonzero',
                                          'multi_pause_cancel', 'cloud','sparse', 'success', 'cancel', 'fail', 'timeout', 'pick', 'exchange',
                                          'roi', 'manual', 'stale', 'plan_fail', 'multi_step', 'multi_continuous',
                                          'multi_cancel', 'multi_fail', 'multi_preview', 'budget', 'planning_cancel',
@@ -192,11 +192,12 @@ def main():
             cfg.update(use_mock_hardware=True, mock_mode=mode, serial_port='/dev/never_use_serial',
                        mock_storage_fail_round=int(case in ('fail', 'multi_fail')), mock_storage_seconds=1.0)
             hardware = Path(tmp)/'mock.yaml'
-            if case in ('replan', 'nonzero'):
-                cfg['storage_first'][0] = .22
+            if case in ('replan', 'nonzero', 'reuse_offset'):
+                # 预测零位，实际偏差 0.11 rad 应复用，0.22 rad 应重新规划。
+                cfg['storage_first'][0] = .11 if case == 'reuse_offset' else .22
             hardware.write_text(yaml.safe_dump(cfg))
             prediction = hardware
-            if case == 'replan':
+            if case in ('replan', 'reuse_offset'):
                 prediction = Path(tmp)/'wrong_prediction.yaml'
                 prediction.write_text(yaml.safe_dump(dict(cfg, storage_first=[0.] * 6)))
             mtc = Path(tmp)/'mtc.yaml'

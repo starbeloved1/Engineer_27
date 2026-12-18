@@ -50,6 +50,7 @@ struct MtcRuntime
   // 规划配置与输入缓存
   RobotSettings robot_;
   double max_joint_age_;
+  double start_tolerance_;
   std::string execution_mode_;
   bool automatic_ = false;
   double target_wait_timeout_ = 5.;

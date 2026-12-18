@@ -12,6 +12,7 @@
 #include "engineer_mtc/shared/motion_stages.hpp"
 #include <moveit/planning_scene/planning_scene.h>
 #include <moveit/task_constructor/storage.h>
+#include <cmath>
 #include <sstream>
 #include <limits>
 #include <map>
@@ -32,7 +33,7 @@ Settings readSettings(rclcpp::Node &node, const RobotSettings &robot, const std:
       Scaling{robot.velocity_scale, robot.acceleration_scale};
   settings.object_to_tcp =
       xyzRpyTransform(read(node, "pick.object_to_tcp_xyz", std::vector<double>{0., 0., 0.}),
-                      read(node, "pick.object_to_tcp_rpy", std::vector<double>{0., 0., 0.}));
+                      read(node, "pick.object_to_tcp_rpy", std::vector<double>{M_PI, 0., 0.}));
   settings.approach_axis = axis(node, "pick.approach_axis", {1, 0, 0});
   settings.pregrasp_distance = positive(node, "pick.pregrasp_distance", .12);
   settings.max_ik_solutions = count(node, "pick.max_ik_solutions", 20);

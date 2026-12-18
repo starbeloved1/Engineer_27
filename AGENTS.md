@@ -8,6 +8,12 @@
 - 车上实验按独立问题拆补丁。先记症状、假设和验证方式，做必要构建或检查，实测前只暂存本次相关文件并本地提交，提交说明写清模块、问题和改法。记录实测对应的提交、实际配置、批次目录、结果与遗留问题。实验结束后单独提交本次需要保留的日志和实验记录，不混入下一轮代码。不要擅自推送。
 - main 开发由用户自行提交。以当前 main 为基线，逐项参考 jetson，保留 main 配置和用户改动。未获明确要求不得合并、切分支、暂存、提交或推送。
 
+## 2026-12-18 实车取矿参数
+
+- 取矿 YAML 与 planner 回退值统一绕矿 X 轴旋转 π，TCP +Z 对齐矿 −Z。单矿和多矿共用，兑矿不变。
+- 联调临时将 arm_controller 六轴 trajectory 和 goal 均设为 1000.0 rad，实际不再靠位置误差中止或验收到位。此设置影响所有机械臂轨迹，待实车复测后收紧。终点速度容差不变。
+- 六轴执行起点和多矿后台复用统一读取 moveit_config/config/moveit_controllers.yaml 的 trajectory_execution.allowed_start_tolerance，当前 0.2 rad。超限时缓存失效重规划，执行前检查仍直接拒绝，不加等待。夹爪复用容差独立。
+
 ## 2026-12-18 工具目录
 
 - [工具索引](tools/README.md) 列出入口。正式启动依赖留在 tools/internal，自启动管理在 tools/systemd。预览和离线模型工具分别在 tools/preview、tools/model。跨包测试在 tools/tests，各 ROS 包的 test 目录继续由包内构建系统管理。离线基准输入在 tools/benchmark/data，历史报告在 tools/benchmark/reports。

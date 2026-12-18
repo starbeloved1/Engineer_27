@@ -64,7 +64,7 @@ std::string sceneMismatch(pick::Scene a, pick::Scene b)
 }
 
 std::string mismatch(const sensor_msgs::msg::JointState &actual,
-                     const sensor_msgs::msg::JointState &expected)
+                     const sensor_msgs::msg::JointState &expected, double start_tolerance)
 {
   for (size_t i = 0; i < expected.name.size(); ++i)
   {
@@ -78,7 +78,7 @@ std::string mismatch(const sensor_msgs::msg::JointState &actual,
       if (std::abs(delta) > 1e-4)
         return "夹爪与预期开度不同";
     }
-    else if (std::abs(std::atan2(std::sin(delta), std::cos(delta))) > .1)
+    else if (std::abs(std::atan2(std::sin(delta), std::cos(delta))) > start_tolerance)
       return "存矿返回偏差 " + expected.name[i];
   }
   return {};
@@ -240,7 +240,7 @@ ExecutionPlan PlanQueue::take(size_t index, const geometry_msgs::msg::PoseStampe
   {
     executor_.checkHardware();
     auto deviation = [&] {
-      auto reason = mismatch(input.joints, starts_[index - 1]);
+      auto reason = mismatch(input.joints, starts_[index - 1], runtime_.start_tolerance_);
       return reason.empty() ? sceneMismatch(*baseline_, *input.scene) : reason;
     };
     auto reason = deviation();

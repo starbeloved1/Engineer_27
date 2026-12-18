@@ -125,7 +125,9 @@ MTC 参数现按 `robot`（模型、工具及公共运动缩放）、`scene`（�
 
 速度与加速度缩放统一在 `robot.velocity_scaling`、`robot.acceleration_scaling` 设置，pick/place/exchange 共用，取值范围为 `(0, 1]`。包内默认分别为 0.2、0.7，演示配置分别为 0.5、0.5。
 
-取矿的物体坐标统一采用矿 URDF 的 `energy_link`：原点在腰部碰撞盒中心，+Z 沿矿轴朝小头。PLY 用于 ICP 配准，在布局拟合及对外发布前通过 `ply_to_energy_*` 转成 `energy_link`；`/vision/icp/object_poses`、`/vision/icp/raw_object_poses`（约束前结果）和 `object_*` TF 均采用此物体定义。消息 `header.frame_id` 指定其位姿相对哪个参考系表达，调试话题默认用 `camera_link`。取矿业务话题 `/vision/icp/object_poses/session` 和 `/vision/icp/object_poses/layout` 在视觉侧按点云采集时刻转到 `base_link`。这不会改变物体自身原点或轴向。手动取矿目标、碰撞模型、附着及存矿目标也采用 `energy_link`。当前 `pick.object_to_tcp_xyz/rpy` 全零，单矿 TCP 与 `energy_link` 重合、同向，多矿绕矿 Z 轴在车辆侧 0°、±10°、±20°、±30° 搜索；沿 TCP +X 接近，按 `pick.extraction_axis: [0.0, 0.0, -1.0]` 沿矿 -Z 拔出。`robot.tip_to_tcp_*` 仍描述规划末端到实际 TCP 的机械关系，`place.storage_insertion_axis` 仍按基座系表达。
+取矿的物体坐标统一采用矿 URDF 的 `energy_link`：原点在腰部碰撞盒中心，+Z 沿矿轴朝小头。PLY 用于 ICP 配准，在布局拟合及对外发布前通过 `ply_to_energy_*` 转成 `energy_link`；`/vision/icp/object_poses`、`/vision/icp/raw_object_poses`（约束前结果）和 `object_*` TF 均采用此物体定义。消息 `header.frame_id` 指定其位姿相对哪个参考系表达，调试话题默认用 `camera_link`。取矿业务话题 `/vision/icp/object_poses/session` 和 `/vision/icp/object_poses/layout` 在视觉侧按点云采集时刻转到 `base_link`。这不会改变物体自身原点或轴向。手动取矿目标、碰撞模型、附着及存矿目标也采用 `energy_link`。当前取矿 TCP 与矿原点重合，`pick.object_to_tcp_rpy` 绕矿 X 轴旋转 180°，单矿和多矿的 TCP +Z 均对齐矿 −Z。多矿绕矿 Z 轴在车辆侧 0°、±10°、±20°、±30° 搜索；沿 TCP +X 接近，按 `pick.extraction_axis: [0.0, 0.0, -1.0]` 沿矿 -Z 拔出。`robot.tip_to_tcp_*` 仍描述规划末端到实际 TCP 的机械关系，`place.storage_insertion_axis` 仍按基座系表达。
+
+机械臂起点容差只在 [moveit_controllers.yaml](ros2_ws/src/moveit_config/config/moveit_controllers.yaml) 的 `trajectory_execution.allowed_start_tolerance` 配置，默认 0.2 rad（约 11.46°）。MoveIt 和 MTC 在启动时共同加载。多矿存矿回位后，若任一轴偏离预规划起点超过容差，则放弃缓存并重新规划。执行前若实际关节反馈偏离所选轨迹起点超过容差，MTC 直接拒绝执行，不等待。夹爪开度和规划内部阶段衔接另行检查。
 
 机器人、场景资源和目标订阅／采样配置在启动时固定；动作参数由对应 planner 每次规划时读取，已生成的计划保留当时的参数。
 
