@@ -41,11 +41,12 @@ TEST(Protocol, StorageBytesAndChecksum)
   for (uint8_t round : {0, 1, 2})
   {
     auto tx = encodeCommand(JointValues{}, round);
-    EXPECT_EQ(tx.size(), 18u);
+    EXPECT_EQ(tx.size(), 19u);
     EXPECT_EQ(tx[14], 1);
     EXPECT_EQ(tx[15], round);
-    EXPECT_EQ(tx[16], 1 + round);
-    EXPECT_EQ(tx[17], 13);
+    EXPECT_EQ(tx[16], 0);
+    EXPECT_EQ(tx[17], 1 + round);
+    EXPECT_EQ(tx[18], 13);
     JointValues q{};
     uint8_t decoded = 99;
     ASSERT_TRUE(decodeCommand(tx, q, decoded));
@@ -72,6 +73,22 @@ TEST(Protocol, StorageBytesAndChecksum)
   EXPECT_THROW(encodeCommand(JointValues{}, 3), std::invalid_argument);
 }
 
+TEST(Protocol, Ready)
+{
+  JointValues q{};
+  auto tx = encodeCommand(q, 0, true);
+  uint8_t round = 99;
+  bool ready = false;
+  EXPECT_EQ(tx[16], 1);
+  EXPECT_EQ(tx[17], 2);
+  ASSERT_TRUE(decodeCommand(tx, q, round, &ready));
+  EXPECT_TRUE(ready);
+  EXPECT_EQ(encodeCommand(q, 1, true)[16], 0);
+  tx[16] = 2;
+  tx[17] = checksum(tx.data()+2, 15);
+  EXPECT_FALSE(decodeCommand(tx, q, round));
+}
+
 TEST(Protocol, BinaryGrip)
 {
   JointValues q{}, decoded{};
@@ -89,7 +106,7 @@ TEST(Protocol, BinaryGrip)
     EXPECT_DOUBLE_EQ(decoded[6], f.grip ? 0. : kGripperOpen);
     EXPECT_DOUBLE_EQ(parsed.position[6], decoded[6]);
     tx[14] = 255;
-    tx[16] = checksum(tx.data()+2, 14);
+    tx[17] = checksum(tx.data()+2, 15);
     EXPECT_FALSE(decodeCommand(tx, decoded, round));
     rx[26] = 2;
     rx[31] = checksum(rx.data()+2, 29);

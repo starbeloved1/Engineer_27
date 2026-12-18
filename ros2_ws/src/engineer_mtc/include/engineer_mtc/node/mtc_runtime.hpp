@@ -9,6 +9,7 @@
 #include <engineer_msg/srv/target_lock.hpp>
 #include <chrono>
 #include <engineer_msg/msg/task_status.hpp>
+#include <engineer_msg/msg/recovery_status.hpp>
 #include <engineer_msg/msg/pick_diagnostics.hpp>
 #include <engineer_msg/msg/execution_diagnostics.hpp>
 #include <geometry_msgs/msg/pose_array.hpp>
@@ -71,7 +72,7 @@ struct MtcRuntime
   // 任务共享信号与跨任务场景状态
   TaskSession session;
   bool contact_state_needs_review_ = false;
-  bool execution_unconfirmed_ = false;
+  std::atomic<bool> execution_unconfirmed_{false};
   bool preview_visible_ = false;
   std::chrono::steady_clock::time_point last_preview_update_{};
 
@@ -87,7 +88,8 @@ struct MtcRuntime
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joints_sub_;
   rclcpp::Subscription<engineer_msg::msg::HardwareStatus>::SharedPtr hardware_sub_;
   rclcpp::Service<Trigger>::SharedPtr plan_service_, manual_service_, place_service_,
-      start_service_, execute_service_, next_service_, cancel_service_, replay_service_;
+      start_service_, execute_service_, next_service_, cancel_service_, replay_service_, recover_service_;
+  rclcpp::Publisher<engineer_msg::msg::RecoveryStatus>::SharedPtr recovery_pub_;
   rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr object_pub_, grasp_pub_,
       pregrasp_pub_;
   rclcpp::Publisher<moveit_msgs::msg::DisplayTrajectory>::SharedPtr display_pub_;

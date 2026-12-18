@@ -49,10 +49,10 @@ int main(int argc, char **argv)
   auto *v = panel.findChild<QTextBrowser *>("视觉诊断");
   auto *p = panel.findChild<QTextBrowser *>("规划诊断");
   auto *tabs = panel.findChild<QTabWidget *>();
-  if (!v || !p || !tabs || panel.findChildren<QPushButton *>().size() != 8) return 1;
+  if (!v || !p || !tabs || panel.findChildren<QPushButton *>().size() != 9) return 1;
   auto wait = [&](auto predicate)
   {
-    for (int i = 0; i < 100; ++i)
+    for (int i = 0; i < 160; ++i)
     {
       app.processEvents();
       if (predicate()) return true;
@@ -60,6 +60,22 @@ int main(int argc, char **argv)
     }
     return false;
   };
+  using Health = engineer_msg::msg::RecoveryStatus;
+  auto health = node->create_publisher<Health>("/engineer_mtc/recovery_status", 1);
+  Health h;
+  h.state = Health::VERIFY_STOP;
+  h.message = "MTC 锁定";
+  if (!wait([&] {
+    health->publish(h);
+    for (auto *label : panel.findChildren<QLabel *>())
+      if (label->text() == "MTC 锁定") return true;
+    return false;
+  })) return 10;
+  if (!wait([&] {
+    for (auto *label : panel.findChildren<QLabel *>())
+      if (label->text().contains("心跳中断")) return true;
+    return false;
+  })) return 11;
   Icp frame;
   frame.token = s.vision_token;
   frame.reason = "too_few_observations";

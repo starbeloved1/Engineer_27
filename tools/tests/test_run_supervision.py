@@ -11,7 +11,7 @@ import time
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 FAKE_ROS = '''import json
 import os
 import signal
@@ -20,7 +20,7 @@ import time
 
 package = sys.argv[2]
 def emit(event, **fields):
-    payload = dict(event=event, package=package, pid=os.getpid(), **fields)
+    payload = dict(event=event, package=package, launch=sys.argv[3], pid=os.getpid(), **fields)
     fd = os.open(os.environ['ENGINEER_TEST_EVENTS'], os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     try:
         os.write(fd, (json.dumps(payload) + '\\n').encode())
@@ -160,7 +160,8 @@ def test_recorder_exit_does_not_stop_core(pipeline, mode, exit_kind):
 def test_core_failure_still_stops_everything(pipeline, mode):
     run = pipeline(mode)
     run.wait_started(mode)
-    core = next(e for e in run.started() if e['package'] != 'video_recorder')
+    core = next(e for e in run.started() if e['package'] != 'video_recorder'
+                and e['launch'] != 'foxglove_bridge.launch.py')
     os.kill(core['pid'], signal.SIGTERM)
     assert run.process.wait(timeout=6) != 0
     wait_until(lambda: all(not alive(e['pid']) for e in run.started()))
@@ -202,3 +203,15 @@ def test_shared_json_overrides(tmp_path, debug):
     assert mtc['pick']['multi_target']
     vision = yaml.safe_load(Path(args['vision_config']).read_text())
     assert vision['icp_registration']['ros__parameters']['observed_position_weight'] == .25
+
+
+@pytest.mark.parametrize('mode', ['vision', 'pose', 'competition'])
+def test_bridge_failure_is_isolated(pipeline, mode):
+    run = pipeline(mode)
+    run.wait_started(mode)
+    bridge = next(e for e in run.started() if e['launch'] == 'foxglove_bridge.launch.py')
+    os.kill(bridge['pid'], signal.SIGKILL)
+    wait_until(lambda: not alive(bridge['pid']))
+    time.sleep(.2)
+    assert run.process.poll() is None
+    assert run.stop() == 0

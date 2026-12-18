@@ -88,6 +88,17 @@ Callback EngineerHardware::on_init(const hardware_interface::HardwareInfo &info)
     const auto qos = rclcpp::QoS(1).reliable().transient_local();
     status_pub_ = node_->create_publisher<engineer_msg::msg::HardwareStatus>("/serial_driver/status", qos);
     mode_pub_ = node_->create_publisher<std_msgs::msg::UInt8>("/serial_driver/mode", qos);
+    health_sub_ = node_->create_subscription<Health>("/engineer_mtc/recovery_status", 1,
+        [this](Health::ConstSharedPtr m) {
+          std::lock_guard<std::mutex> lock(mutex_);
+          ready_until_ = {};
+          const auto age = (node_->now() - rclcpp::Time(m->header.stamp)).seconds();
+          if (m->ready && m->state == Health::NORMAL && !m->start_pending &&
+              m->control_epoch == epoch_ && m->start_sequence == start_sequence_ &&
+              age >= -.1 && age < .6 && enabledLocked())
+            ready_until_ = Clock::now() + std::chrono::duration_cast<Clock::duration>(
+                std::chrono::duration<double>(.6 - std::max(0., age)));
+        });
     storage_sub_ = node_->create_subscription<Request>("/serial_driver/storage_request", 10,
           [this](Request::ConstSharedPtr m) { storageRequest(*m); });
     if (mock_)
@@ -220,7 +231,7 @@ Callback EngineerHardware::on_configure(const rclcpp_lifecycle::State &)
     }
     {
       std::lock_guard<std::mutex> lock(mutex_);
-      active_ = received_ = faulted_ = require_stop_ = false;
+      recovering_ = active_ = received_ = faulted_ = require_stop_ = false;
       claimed_ = 0;
       error_.clear(); parser_.clear();
       rx_frames_ = tx_frames_ = rejected_frames_ = start_sequence_ = 0;
@@ -276,6 +287,7 @@ Callback EngineerHardware::on_activate(const rclcpp_lifecycle::State &)
   position_ = feedback_.position; velocity_ = feedback_.velocity;
   command_ = target_ = position_;
   read_epoch_ = target_epoch_ = epoch_;
+  last_write_ = Clock::now();
   active_ = true;
   return Callback::SUCCESS;
 }
@@ -324,9 +336,14 @@ std::vector<hardware_interface::CommandInterface> EngineerHardware::export_comma
   for (size_t i = 0; i < kJoints; ++i) result.emplace_back(kNames[i], "position", &command_[i]);
   return result;
 }
+bool EngineerHardware::readyLocked() const
+{
+  return Clock::now() < ready_until_ && enabledLocked() && feedback_.mode == 2 &&
+         !feedback_.start && !feedback_.store_done;
+}
 bool EngineerHardware::freshLocked() const
 {
-  return received_ && !faulted_ &&
+  return received_ && !recovering_ && !faulted_ &&
          (mock_ || std::chrono::duration<double>(Clock::now() - last_rx_).count() <= receive_timeout_);
 }
 bool EngineerHardware::enabledLocked() const
@@ -355,7 +372,7 @@ Result EngineerHardware::perform_command_mode_switch(const std::vector<std::stri
 {
   std::lock_guard<std::mutex> lock(mutex_);
   claimed_ &= ~interfaceMask(stop);
-  if (!claimed_) require_stop_ = false;
+  if (!claimed_) { require_stop_ = false; ready_until_ = {}; }
   const unsigned starting = interfaceMask(start);
   if (starting)
   {
@@ -364,6 +381,7 @@ Result EngineerHardware::perform_command_mode_switch(const std::vector<std::stri
     for (size_t i = 0; i < kJoints; ++i)
       if (starting & (1u << i)) command_[i] = feedback_.position[i];
     claimed_ |= starting;
+    last_write_ = Clock::now();
     target_ = command_;
     read_epoch_ = target_epoch_ = epoch_;
   }
@@ -390,6 +408,7 @@ void EngineerHardware::storageRequest(const Request &r)
   if (!enabledLocked() || feedback_.mode != 2 || feedback_.store_done) return;
   if (r.round == 1 ? r.session <= storage_.session :
       (!same || storage_.round != 1 || storage_state_ != Status::STORED)) return;
+  ready_until_ = {};
   storage_ = r;
   storage_state_ = Status::STORING;
   handoff_ = Handoff::Releasing;
@@ -468,8 +487,9 @@ Result EngineerHardware::read(const rclcpp::Time &, const rclcpp::Duration &)
   }
   if (!freshLocked())
   {
-    if (!faulted_) failLocked("读取时有效串口反馈已超时");
-    return Result::ERROR;
+    timeoutLocked();
+    // 普通断流期间保留 ros2_control 生命周期，监督器仍需停用旧控制器。
+    return recovering_ ? Result::OK : Result::ERROR;
   }
   position_ = feedback_.position; velocity_ = feedback_.velocity;
   if (read_epoch_ != epoch_ || !isAutomaticMode(feedback_.mode) || require_stop_)
@@ -484,14 +504,16 @@ Result EngineerHardware::write(const rclcpp::Time &, const rclcpp::Duration &)
   std::lock_guard<std::mutex> lock(mutex_);
   if (!freshLocked())
   {
-    if (!faulted_) failLocked("发送前有效串口反馈已超时");
-    return Result::ERROR;
+    timeoutLocked();
+    // 普通断流期间保留 ros2_control 生命周期，监督器仍需停用旧控制器。
+    return recovering_ ? Result::OK : Result::ERROR;
   }
+  last_write_ = Clock::now();
   if (!enabledLocked() || read_epoch_ != epoch_) return Result::OK;
   try
   {
     validatePositions(command_);
-    const auto frame = encodeCommand(command_);
+    const auto frame = encodeCommand(command_, 0, readyLocked());
     target_ = command_; target_epoch_ = epoch_;
     if (mock_ && isAutomaticMode(mock_mode_.load()) &&
         std::chrono::duration<double>(Clock::now() - last_mock_tx_).count() >= 1 / tx_rate_)
@@ -512,8 +534,26 @@ Result EngineerHardware::write(const rclcpp::Time &, const rclcpp::Duration &)
   }
   catch (const std::exception &e) { failLocked(e.what()); return Result::ERROR; }
 }
+void EngineerHardware::timeoutLocked(bool stalled)
+{
+  if (faulted_ || recovering_) return;
+  if (!active_ || !received_ || storage_state_ == Status::STORING || feedback_.store_done)
+  {
+    failLocked("启动或存矿交接期间反馈超时，需核实控制权后重启");
+    return;
+  }
+  recovering_ = true;
+  stable_since_ = {};
+  ++epoch_;
+  target_epoch_ = 0;
+  require_stop_ = claimed_ != 0;
+  error_ = stalled ? "控制循环停滞，等待控制器释放和六轴静止"
+                   : "串口断流，等待旧控制器释放、握手清零和六轴静止";
+}
+
 void EngineerHardware::failLocked(const std::string &why)
 {
+  recovering_ = false;
   if (!faulted_) error_ = why;
   faulted_ = true; require_stop_ = true;
   wake_.notify_all();
@@ -528,6 +568,40 @@ void EngineerHardware::acceptFeedbackLocked(const Feedback &f)
   if (faulted_) return;
   try { validatePositions(f.position); }
   catch (const std::exception &e) { failLocked(e.what()); return; }
+  const auto now = Clock::now();
+  const double gap = std::chrono::duration<double>(now - last_rx_).count();
+  if (active_ && received_ && !mock_ && gap > receive_timeout_) timeoutLocked();
+  if (faulted_) return;
+  if (!mock_ && f.store_done && storage_state_ != Status::STORING && !recovering_)
+  {
+    failLocked("收到未匹配的存矿完成信号，核实下位机握手后重启");
+    return;
+  }
+  const bool resync = recovering_;
+  if (recovering_)
+  {
+    // 不能用一批缓存帧证明机械臂已停稳。同时核验速度和整个窗口的位置漂移。
+    bool still = !claimed_ && !f.store_done && !(f.grip_state & 6) && f.mode == feedback_.mode;
+    bool drift = false;
+    for (size_t i = 0; i < kArmJoints; ++i)
+    {
+      still &= std::abs(f.velocity[i]) <= .02;
+      drift |= std::abs(f.position[i] - stable_position_[i]) > .005;
+    }
+    if (!still) stable_since_ = {};
+    else if (stable_since_ == Clock::time_point{} || drift || gap > std::min(.1, receive_timeout_))
+    {
+      stable_since_ = now;
+      stable_position_ = f.position;
+    }
+    else if (now - stable_since_ >= std::chrono::milliseconds(250))
+    {
+      recovering_ = false;
+      error_.clear();
+      target_ = f.position;
+      // 控制器重新 claim 时才会从实测位置初始化命令。
+    }
+  }
   if (!received_ || f.mode != feedback_.mode || ((f.grip_state ^ feedback_.grip_state) & 6))
   {
     ++epoch_;
@@ -554,7 +628,8 @@ void EngineerHardware::acceptFeedbackLocked(const Feedback &f)
     }
   }
   // 接收线程可能在一个状态发布周期内解析到完整的 0、1、0 脉冲。
-  if (received_ && !feedback_.start && f.start) ++start_sequence_;
+  if (f.start || !received_ || require_stop_ || resync) ready_until_ = {};
+  if (!resync && received_ && !feedback_.start && f.start) ++start_sequence_;
   feedback_ = f;
   feedback_stamp_ = node_->now();
   last_rx_ = Clock::now();
@@ -607,7 +682,7 @@ void EngineerHardware::receiveLoop()
       rejected_frames_ = parser_.rejected();
       for (const auto &feedback : frames) acceptFeedbackLocked(feedback);
       if (received_ && !faulted_ && !freshLocked())
-        failLocked("有效反馈超时，禁止输出；需重启硬件链路");
+        timeoutLocked();
     }
   }
   catch (const std::exception &e)
@@ -628,12 +703,15 @@ void EngineerHardware::transmitLoop()
       bool send;
       {
         std::lock_guard<std::mutex> lock(mutex_);
+        // 串口收发线程独立运行，不能在 ros2_control 卡死后持续重发旧目标。
+        if (active_ && claimed_ && Clock::now() - last_write_ > std::chrono::milliseconds(500))
+          timeoutLocked(true);
         const bool storage = storage_state_ == Status::STORING && !claimed_ &&
             active_ && freshLocked() && feedback_.mode == 2 && !(feedback_.grip_state & 6);
         send = running_ && (storage || (enabledLocked() && target_epoch_ == epoch_));
         if (send)
           frame = storage ? encodeCommand(feedback_.position, storageSignalLocked())
-                          : encodeCommand(target_);
+                          : encodeCommand(target_, 0, readyLocked());
       }
       if (send)
       {

@@ -1,10 +1,9 @@
 """Run with the built workspace sourced, no external ROS processes required."""
 import json
-from pathlib import Path
 
 import pytest
 
-from fixture import inputs
+from fixture import BASELINE, inputs
 from replay import DEFAULT, parameters
 
 
@@ -17,7 +16,7 @@ def test_recorded_layout_and_handoff():
     assert data['bench.start0'][2] == pytest.approx(-.2057743)
     assert data['bench.start1'] == data['bench.start2'] == [0.] * 6 + [.01]
     assert len([k for k in data if k.startswith('bench.pose')]) == 6
-    assert json.loads(Path(__file__).with_name('baseline-2128.json').read_text())['input'] == case
+    assert json.loads(BASELINE.read_text())['input'] == case
 
 
 def test_single_change_preserves_inputs():

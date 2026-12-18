@@ -9,6 +9,7 @@
 #include <mutex>
 #include <rclcpp/rclcpp.hpp>
 #include <engineer_msg/msg/hardware_status.hpp>
+#include <engineer_msg/msg/recovery_status.hpp>
 #include <std_msgs/msg/u_int8.hpp>
 #include <thread>
 
@@ -34,6 +35,15 @@ public:
   hardware_interface::return_type write(const rclcpp::Time &, const rclcpp::Duration &) override;
 private:
   using Clock = std::chrono::steady_clock;
+  void timeoutLocked(bool stalled = false);
+  Clock::time_point last_write_{};
+  bool recovering_ = false;
+  Clock::time_point stable_since_{};
+  JointValues stable_position_{};
+  using Health = engineer_msg::msg::RecoveryStatus;
+  rclcpp::Subscription<Health>::SharedPtr health_sub_;
+  Clock::time_point ready_until_{};
+  bool readyLocked() const;
   bool freshLocked() const;
   bool enabledLocked() const;
   unsigned interfaceMask(const std::vector<std::string> &) const;

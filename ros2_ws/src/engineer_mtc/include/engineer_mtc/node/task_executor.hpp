@@ -24,6 +24,7 @@ public:
   void checkHardware();
   void prepareAutomatic();
   void cancelGoal();
+  void confirmRecovery();
 
   // 每个阶段单独记录回滚信息，确认完成后丢弃。
   struct StageProgress
@@ -36,6 +37,10 @@ public:
   void checkStart(const moveit_task_constructor_msgs::msg::Solution &solution);
 
 private:
+  // 只在执行线程或任务空闲且持有命令锁时访问。
+  std::shared_future<GoalHandle::SharedPtr> acceptance_;
+  std::shared_future<GoalHandle::WrappedResult> terminal_;
+  std::optional<moveit_msgs::msg::AllowedCollisionMatrix> rollback_;
   bool gripperAt(bool closed);
   rclcpp::Node &node_;
   MtcRuntime &runtime_;

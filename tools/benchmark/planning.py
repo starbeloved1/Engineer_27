@@ -8,6 +8,7 @@ import statistics
 import subprocess
 import sys
 
+from fixture import BASELINE, LAYOUT
 from sweep import TRIM_SCALES
 
 # The existing control also supplies the unchanged value in every series.
@@ -119,7 +120,7 @@ def describe(path, base):
 
 def report(out, names):
     base = json.loads((out/'control/settings.json').read_text())
-    b00 = json.loads(Path(__file__).with_name('baseline-2128.json').read_text())['metrics']
+    b00 = json.loads(BASELINE.read_text())['metrics']
     rows = [describe(out/name, base) for name in names]
     control = rows[0]
     for row in rows:
@@ -153,7 +154,7 @@ def main():
     args = parser.parse_args()
     if args.repeat < 1:
         parser.error('repeat 至少为 1')
-    reference = json.loads(Path(__file__).with_name('2128.json').read_text())['parameters']
+    reference = json.loads(LAYOUT.read_text())['parameters']
     options = dict(cases(reference))
     if args.only and not set(args.only) <= options.keys():
         parser.error(f'可选实验 {list(options)}')

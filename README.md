@@ -62,7 +62,22 @@ Jetson 运行 `./run.sh mode:=mtc use_rviz:=false`，Ubuntu 22.04 电脑运行 `
 
 `debug: false` 同时启动硬件控制、MoveIt、MTC 与视觉监督器。共享相机、检测、ICP、Bridge 和 RViz 沿用启动开关。组合启动也会应用 JSON，启动前请核对有效配置中的 `use_mock_hardware`、`execution.automatic` 和 `pick.multi_target`。仓库的 [systemd 示例](tools/systemd/engineer27.service) 沿用指定 JSON 的启动模式，默认 1.json 为独立视觉。示例未安装，部署时需按车端路径、解释器和实际入口调整。
 
-录像作为旁路进程运行：录像节点或其 launch 退出时只停止录制，不触发主链路停机。相机、检测、解算及运动相关核心进程仍按原规则监测，任一核心 launch 退出时统一关闭整套系统。用户按 Ctrl+C 时也会统一关闭录像，让节点正常释放视频文件。该规则同时适用于 `vision`、`pose` 和 `debug:false` 比赛组合；关闭全部核心启动开关、仅运行录像时，启动器随录像进程自身结束。
+**Jetson 自启动管理**
+
+在项目根目录用运行 ROS 的用户执行 `./tools/systemd/manage.sh <命令>`。安装时按当前用户、项目绝对路径和虚拟环境生成服务，未激活环境时沿用 `$HOME/venv`。先运行 `preview` 检查路径。运行前确保工作区已经构建，手工启动的同一流程已退出。
+
+| 命令 | 影响 |
+| --- | --- |
+| `install` | 安装或更新服务并启用开机启动，当前进程不变 |
+| `restart` | 立即停止旧服务并启动新进程，未运行时直接启动。重新读取 `config/1.json`，不自动构建 |
+| `start` / `stop` | 启动或停止本次服务，不改变开机设置 |
+| `enable` / `disable` | 仅修改开机启动设置 |
+| `status` / `logs` / `follow` | 查看服务状态、最近 100 行日志或实时日志 |
+| `uninstall` | 停止、禁用并删除已安装的服务文件 |
+
+`restart` 操作整个服务，须先确认机械臂停稳、没有存矿交接。服务处于 active 只代表进程已启动。手动重启不等待异常重启的 5 秒间隔，旧进程退出和设备初始化仍需时间。修改服务模板后需重新 install，单独修改 JSON 只需 restart。
+
+Foxglove Bridge 和录像均作为旁路运行，任一退出不触发主链路停机。相机、检测、解算及运动相关核心进程仍按原规则监测，任一核心 launch 退出时统一关闭整套系统。用户按 Ctrl+C 时也会统一关闭录像，让节点正常释放视频文件。该规则同时适用于 `vision`、`pose` 和 `debug:false` 比赛组合；关闭全部核心启动开关、仅运行录像时，启动器随录像进程自身结束。
 
 可以添加 `hardware_config`、`controller_config`、`sim_config`、`mtc_config`、`camera_config`、`vision_config`、`foxglove_config` 和 `yolo_python` 字符串字段，指定配置文件或 Python 路径。JSON 中的相对路径以 JSON 所在目录为基准，字段设为 `null` 或省略时沿用启动默认值。各包 YAML 保存硬件选择、算法和规划参数。
 
@@ -124,7 +139,7 @@ MTC 参数现按 `robot`（模型、工具及公共运动缩放）、`scene`（�
 
 比赛入口 `./run.sh debug:=false` 读取同一套配置。视觉监督器订阅 `/serial_driver/status`，mode 2 加载 YOLO、模型点云与 ICP，mode 3 加载关键点检测与 PnP，收到有效 mode 1 才按模式关闭业务视觉。反馈中断、过期或故障时保留当前视觉组，硬件控制与任务中断检查仍生效。切换时先等旧进程退出，保留共享相机、录像和控制节点。切换本身不会触发运动。独立调试的 `vision`、`pose` 模式仍直接启动指定视觉。
 
-`/vision_supervisor/status` 报告 STOPPED、STARTING、READY 或 FAILED。取矿 mode 2 以 YOLO 检测消息采集年龄和接收间隔不超过 1 秒判断就绪（`pick.detection_topic` 默认 `/vision/yolo/detections`、`pick.detection_max_age` 默认 1.0），可暂时没有检测框，不等待 ICP 位姿；同时要求近期的 `/vision/icp/health` 就绪，检查模型、内参、点云与检测输入。锁框前不运行 ICP。兑矿 mode 3 仍按原视觉业务帧判断就绪。切换期间和模型尚未就绪时拒绝任务，就绪后重新发指令。模拟与真实硬件共用模式反馈，自动任务还要求发送使能 `tx_enabled` 和有效控制权。
+`/vision_supervisor/status` 报告 STOPPED、STARTING、READY 或 FAILED。取矿 mode 2 以 YOLO 检测消息采集年龄和接收间隔不超过 1 秒判断就绪（`pick.detection_topic` 默认 `/vision/yolo/detections`、`pick.detection_max_age` 默认 1.0），可暂时没有检测框，不等待 ICP 位姿；同时要求近期的 `/vision/icp/health` 就绪，检查模型、内参、点云与检测输入。锁框前不运行 ICP。兑矿 mode 3 仍按原视觉业务帧判断就绪。手动请求和直接服务请求在未就绪时返回失败。稳定 mode 2 下空闲的多矿自动串口 START 可等待 3 秒，详见[故障恢复说明](MULTI_PICK.md#任务中断和恢复)。模拟与真实硬件共用模式反馈，自动任务还要求发送使能 `tx_enabled` 和有效控制权。
 
 | 启动时的 execution.automatic | 入口与流程 |
 | --- | --- |
@@ -169,7 +184,7 @@ ROI 日志中的 `rmse` 为内点均方根误差，`capped` 为截断误差，�
 
 ## 手动与自动三矿
 
-包内 YAML 默认单矿，`config/1.json` 开启多矿，两者均使用模拟硬件。单矿调试使用 [single_pick_step.json](config/single_pick_step.json)。mode 2 下，复用现有 RViz 按钮和执行参数。mode 3 仍执行兑矿抓柱。真机与模拟串口统一使用 [V0.4 通信协议](ros2_ws/src/serial_driver/通信协议.md)，不兼容旧版。上下行 GRIP 统一为 0 张开、1 闭合，旧版 255 已停用。所有模式固定上位机发送 18 字节、接收 33 字节。多矿自动模式下，可用反馈帧偏移 30 处的 START 上升沿启动任务。MCU 需同步升级，单矿和兑矿的新字段填 0。多矿前两次拔离后以 1、2 轮次握手，双方清零后再接管。真实 MCU 尚未验证。
+包内 YAML 默认单矿，`config/1.json` 开启多矿，两者均使用模拟硬件。单矿调试使用 [single_pick_step.json](config/single_pick_step.json)。mode 2 下，复用现有 RViz 按钮和执行参数。mode 3 仍执行兑矿抓柱。真机与模拟串口统一使用 [V0.5 通信协议](ros2_ws/src/serial_driver/通信协议.md)，不兼容旧版。上下行 GRIP 统一为 0 张开、1 闭合，旧版 255 已停用。所有模式固定上位机发送 19 字节、接收 33 字节。多矿自动模式下，可用反馈帧偏移 30 处的 START 上升沿启动任务。MCU 需同步升级，单矿和兑矿的新字段填 0。多矿前两次拔离后以 1、2 轮次握手，双方清零后再接管。真实 MCU 尚未验证。
 
 | execution.automatic | execution.mode | RViz 操作 |
 |---|---|---|
@@ -199,7 +214,7 @@ RViz 面板的规划诊断来自 [PickDiagnostics](ros2_ws/src/engineer_msg/msg/
 ```bash
 source ros2_ws/install/setup.bash
 export ROS_LOCALHOST_ONLY=1 ROS_DOMAIN_ID=91
-python3 tools/internal/tests/multi_pick_smoke.py cloud
+python3 tools/tests/multi_pick_smoke.py cloud
 ```
 
 脚本启动项目 MoveIt、MTC、模拟串口和 ICP 节点，用合成的四个 ROI、模型点云、相机内参和 TF 替代真实检测器和相机。图像中仅包含 0、1、2、5 号矿，4 号由布局恢复。收到解锁后停止视觉输入。成功时打印 `PASS cloud`，各进程日志路径打印在开头。可将 `cloud` 换为 `sparse` 测稀疏点云，或用 `success` 直接注入布局并重放旧存矿请求。用 `roi` 验证单矿指定框与其他框交替缺失时的采样。多矿手动用例包括 `multi_step`、`multi_continuous`、`multi_preview`、`multi_cancel` 和 `multi_fail`。另有 `fail`、`timeout`、`cancel`、`stale`、`plan_fail`、`manual`、`pick`、`exchange`。
@@ -251,13 +266,6 @@ python3 tools/internal/tests/multi_pick_smoke.py cloud
 
 ## 辅助工具
 
-`tools/` 根目录保留直接运行的入口
+[工具索引](tools/README.md) 汇总了模型预览、资源生成、集成测试、离线基准和自启动管理命令。正式启动脚本依赖 `tools/internal/`。在终端切换到工程通信域可执行 `source tools/internal/ros_env.sh`。
 
-- `build_energy_model.py` 根据矿 STL 生成 URDF 和碰撞几何报告
-- `preview_robot.sh` 一键查看完整 URDF、所有坐标系和关节角度滑块
-- `preview.launch.py` 独立预览 URDF，支持关节滑块和 TF 显示
-- `preview_camera.sh` 预览机械臂上的 D435 示意外壳和坐标系
-
-`tools/rviz/` 保存模型预览用的 RViz 配置，`tools/internal/` 保存启动配置解析和 ROS 环境辅助脚本。在终端切换到工程通信域可执行 `source tools/internal/ros_env.sh`。
-
-运行 `./tools/preview_robot.sh` 打开当前 `assets/engineer/arm.urdf`。RViz 显示完整模型及坐标系名称，X/Y/Z 轴分别为红/绿/蓝；展开左侧 TF 的 Frames 可查看各坐标系的位置、方向和父子关系。另一个 Joint State Publisher 窗口可拖动滑块调整关节角度，旋转关节数值单位为弧度，模型和坐标系会同步更新。此工具仅发布预览关节状态和 TF，使用独立本机 ROS 域。
+运行 `./tools/preview/robot.sh` 打开当前 `assets/engineer/arm.urdf`。RViz 显示完整模型及坐标系名称，X/Y/Z 轴分别为红/绿/蓝；展开左侧 TF 的 Frames 可查看各坐标系的位置、方向和父子关系。另一个 Joint State Publisher 窗口可拖动滑块调整关节角度，旋转关节数值单位为弧度，模型和坐标系会同步更新。此工具仅发布预览关节状态和 TF，使用独立本机 ROS 域。

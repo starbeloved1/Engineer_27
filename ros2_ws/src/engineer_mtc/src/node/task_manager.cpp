@@ -47,9 +47,11 @@ void TaskManager::monitor()
   }
 }
 
-void TaskManager::request(PlanRequest request, bool automatic, Response &response)
+void TaskManager::request(PlanRequest request, bool automatic, Response &response, bool serial)
 {
   std::unique_lock<std::mutex> command(command_mutex_);
+  if (serial && (!pending_start_ || std::chrono::steady_clock::now() >= *pending_start_))
+    return;
   if (automatic != runtime_.automatic_)
   {
     response.message = automatic ? "手动模式请调用 plan" : "自动模式请调用 start";
@@ -86,7 +88,12 @@ void TaskManager::request(PlanRequest request, bool automatic, Response &respons
   }
   if (vision && !target_.ready(current))
   {
-    response.message = "视觉启动中或输入未就绪，请就绪后重新触发";
+    response.message = serial ? "等待视觉就绪" : "视觉启动中或输入未就绪，请就绪后重新触发";
+    return;
+  }
+  if (serial && !runtime_.execute_client_->action_server_is_ready())
+  {
+    response.message = "等待 MoveIt 执行服务";
     return;
   }
   if (current == 3)
@@ -107,6 +114,8 @@ void TaskManager::request(PlanRequest request, bool automatic, Response &respons
   }
   if (worker_.joinable())
     worker_.join();
+  pending_start_.reset();
+  expiry_notice_until_ = {};
   runtime_.session.busy = true;
   runtime_.session.cancel_requested = false;
   cancel_reason_.clear();
@@ -440,7 +449,7 @@ void TaskManager::updateHardware(engineer_msg::msg::HardwareStatus::ConstSharedP
   {
     std::lock_guard<std::mutex> lock(runtime_.input_mutex_);
     const auto &previous = runtime_.hardware_;
-    // 首条状态只建立基线。所有模式都消费计数，忙时或条件不符不补发。
+    // 首条状态只建立基线。忙时消费上升沿，空闲时允许短暂等待就绪。
     start_edge = previous && previous->feedback_valid && message->feedback_valid &&
                  message->start_sequence > previous->start_sequence;
     changed = runtime_.hardware_ && (runtime_.hardware_->control_epoch != message->control_epoch ||
@@ -453,6 +462,34 @@ void TaskManager::updateHardware(engineer_msg::msg::HardwareStatus::ConstSharedP
     std::lock_guard<std::mutex> lock(runtime_.state_mutex_);
     phase = runtime_.status_.phase;
   }
+  bool retry = false;
+  if (runtime_.automatic_ && multi_.enabled())
+  {
+    std::lock_guard<std::mutex> command(command_mutex_);
+    const auto now = std::chrono::steady_clock::now();
+    if (pending_start_ && now >= *pending_start_)
+    {
+      pending_start_.reset();
+      expiry_notice_until_ = now + std::chrono::seconds(3);
+      RCLCPP_WARN(node_.get_logger(), "START 等待超时：%s", pending_reason_.c_str());
+    }
+    if (changed || message->mode != 2 || !message->feedback_valid || message->faulted ||
+        (message->gripper_state & 6) || message->storage_state == message->STORING ||
+        message->store_done || runtime_.session.busy || runtime_.session.token ||
+        plan_valid_ || runtime_.execution_unconfirmed_)
+      pending_start_.reset();
+    else
+    {
+      if (start_edge && !pending_start_ &&
+          std::abs((node_.now() - rclcpp::Time(message->header.stamp)).seconds()) <= runtime_.hardware_timeout_)
+      {
+        pending_start_ = now + std::chrono::seconds(3);
+        expiry_notice_until_ = {};
+        pending_reason_.clear();
+      }
+      retry = pending_start_.has_value();
+    }
+  }
   if (changed &&
       (phase == Status::WAITING_TARGET || phase == Status::SAMPLING || phase == Status::PLANNING ||
        phase == Status::WAITING_STORAGE || phase == Status::READY || phase == Status::EXECUTING || phase == Status::WAITING_NEXT))
@@ -462,13 +499,12 @@ void TaskManager::updateHardware(engineer_msg::msg::HardwareStatus::ConstSharedP
     return;
   }
   monitorHardware(changed);
-  if (start_edge && !changed && message->mode == 2 && runtime_.automatic_ && multi_.enabled() &&
-      !runtime_.session.busy && !runtime_.session.token)
+  if (retry)
   {
     Response response;
-    request(PlanRequest::Vision, true, response);
-    if (!response.success)
-      RCLCPP_WARN(node_.get_logger(), "串口 START 未受理 %s", response.message.c_str());
+    request(PlanRequest::Vision, true, response, true);
+    std::lock_guard<std::mutex> command(command_mutex_);
+    if (pending_start_ && !response.message.empty()) pending_reason_ = response.message;
   }
 }
 
@@ -515,6 +551,13 @@ void TaskManager::shutdown()
 void TaskManager::cancel(Response &response, const std::string &reason)
 {
   std::lock_guard<std::mutex> command(command_mutex_);
+  if (pending_start_)
+  {
+    pending_start_.reset();
+    response.success = true;
+    response.message = "已撤销待启动请求";
+    return;
+  }
   if (!runtime_.session.busy && !plan_valid_)
   {
     response.success = true;
@@ -561,4 +604,114 @@ void TaskManager::cancel(Response &response, const std::string &reason)
   response.message = "取消请求已接收；运动停止结果见 task_status";
 }
 
+
+void TaskManager::recover(Response &response)
+{
+  std::lock_guard<std::mutex> command(command_mutex_);
+  if (runtime_.session.busy || plan_valid_ || pending_start_ || !runtime_.execution_unconfirmed_)
+  {
+    response.message = "只允许在无活动任务且 MTC 锁定时恢复";
+    return;
+  }
+  uint64_t epoch = 0;
+  const auto current = mode(epoch);
+  if (current != 2 && current != 3)
+  {
+    response.message = "请先恢复硬件控制权";
+    return;
+  }
+  runtime_.session.required_epoch = epoch;
+  runtime_.session.required_mode = current;
+  try
+  {
+    executor_.confirmRecovery();
+    current_plan_.reset();
+    feedback_.publishStatus();
+    runtime_.execution_unconfirmed_ = false;
+    response.success = true;
+    response.message = "已解除 MTC 锁定，请核实持矿状态后重新发起任务";
+  }
+  catch (const std::exception &e)
+  {
+    response.message = e.what();
+  }
+}
+
+void TaskManager::publishHealth()
+{
+  using Health = engineer_msg::msg::RecoveryStatus;
+  Health h;
+  h.header.stamp = node_.now();
+  uint64_t epoch = 0;
+  const auto current = mode(epoch);
+  engineer_msg::msg::HardwareStatus::ConstSharedPtr hw;
+  {
+    std::lock_guard<std::mutex> lock(runtime_.input_mutex_);
+    hw = runtime_.hardware_;
+  }
+  if (hw)
+  {
+    h.control_epoch = epoch;
+    h.start_sequence = hw->start_sequence;
+  }
+  h.state = Health::WAITING;
+  if (hw && hw->faulted)
+  {
+    h.state = Health::HARDWARE_LOCKED;
+    h.message = "硬件锁定，核实现场后重启：" + hw->error;
+  }
+  else if (runtime_.execution_unconfirmed_)
+  {
+    h.state = Health::VERIFY_STOP;
+    h.message = "MTC 锁定，请确认机械臂停止和持矿状态后尝试恢复";
+  }
+  else if (!current)
+    h.message = hw && !hw->error.empty() ? hw->error : "等待有效硬件反馈";
+  else if (current == 1)
+    h.message = "下位机手动控制";
+  else if (hw->storage_state == hw->STORING)
+    h.message = "下位机存矿中";
+  else if (hw->gripper_state & 6)
+    h.message = "等待夹爪故障解除";
+  else if (!hw->tx_enabled)
+    h.message = "等待控制器接管";
+  else if (!runtime_.execute_client_->action_server_is_ready())
+    h.message = "等待 MoveIt 执行服务";
+  else if (!runtime_.session.busy && !runtime_.session.token && !target_.ready(current))
+    h.message = "等待视觉就绪";
+  else
+  {
+    h.state = Health::NORMAL;
+    h.message = "控制链正常";
+  }
+  {
+    std::lock_guard<std::mutex> command(command_mutex_);
+    if (pending_start_ && !current)
+    {
+      pending_start_.reset();
+      RCLCPP_WARN(node_.get_logger(), "START 等待结束：%s", pending_reason_.c_str());
+    }
+    h.start_pending = pending_start_.has_value();
+    if (h.state == Health::NORMAL && current == 2 && runtime_.automatic_ && multi_.enabled() &&
+        !runtime_.session.busy && !runtime_.session.token && !plan_valid_ && !h.start_pending &&
+        !hw->store_done && !hw->pick_done && !hw->start)
+    {
+      h.ready = multi_.available();
+      if (!h.ready)
+      {
+        h.state = Health::WAITING;
+        h.message = "等待存矿接口";
+      }
+    }
+    if (h.start_pending)
+    {
+      h.state = Health::WAITING;
+      h.message = "START 等待中，可取消 · " + pending_reason_;
+    }
+    else if (current == 2 && h.state <= Health::WAITING &&
+             std::chrono::steady_clock::now() < expiry_notice_until_)
+      h.message = "START 已过期，需重新触发 · " + h.message;
+  }
+  runtime_.recovery_pub_->publish(h);
+}
 } // namespace engineer_mtc

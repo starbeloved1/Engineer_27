@@ -6,6 +6,7 @@
 #include <QComboBox>
 #include <QCheckBox>
 #include <QLabel>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QTimer>
 #include <QTabWidget>
@@ -20,10 +21,10 @@ namespace sim_controller
 {
 namespace
 {
-const std::array<const char *, 8> service_names{
-    "plan", "plan_manual", "plan_place", "execute", "next_stage", "cancel", "replay", "start"};
-const std::array<const char *, 8> button_names{
-    "规划", "手动目标规划", "持矿存车规划", "执行", "下一阶段", "取消任务", "重播规划（仅预览）", "启动"};
+const std::array<const char *, 9> service_names{
+    "plan", "plan_manual", "plan_place", "execute", "next_stage", "cancel", "replay", "start", "recover"};
+const std::array<const char *, 9> button_names{
+    "规划", "手动目标规划", "持矿存车规划", "执行", "下一阶段", "取消任务", "重播规划（仅预览）", "启动", "恢复 MTC"};
 const std::array<const char *, 11> phase_names{
     "空闲", "规划中", "规划就绪", "执行中", "等待下一阶段", "成功", "失败", "已取消", "等待锁框", "视觉采样", "等待存矿"};
 } // namespace
@@ -32,9 +33,10 @@ MtcPanel::MtcPanel(QWidget *parent) : rviz_common::Panel(parent)
 {
   auto *layout = new QVBoxLayout(this);
   status_label_ = new QLabel("等待 MTC 状态", this);
+  health_label_ = new QLabel("等待控制链心跳", this);
   detail_label_ = new QLabel(this);
   response_label_ = new QLabel(this);
-  for (auto *label : {status_label_, detail_label_, response_label_})
+  for (auto *label : {status_label_, health_label_, detail_label_, response_label_})
   {
     label->setWordWrap(true);
     label->setTextFormat(Qt::PlainText);
@@ -48,7 +50,12 @@ MtcPanel::MtcPanel(QWidget *parent) : rviz_common::Panel(parent)
     button->setEnabled(false);
     commands_[i].button = button;
     buttons->addWidget(button, static_cast<int>(i / 2), static_cast<int>(i % 2));
-    connect(button, &QPushButton::clicked, this, [this, i] { request(i); });
+    connect(button, &QPushButton::clicked, this, [this, i] {
+      if (i == Recover && QMessageBox::question(this, "恢复 MTC",
+          "已确认机械臂停止、下位机交还控制权并核实持矿状态？恢复后需重新启动任务。",
+          QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+      request(i);
+    });
   }
   layout->addLayout(buttons);
   recording_ = new QLabel("等待记录器", this);
@@ -118,6 +125,15 @@ void MtcPanel::onInitialize()
   for (size_t i = 0; i < commands_.size(); ++i)
     commands_[i].client = node_->create_client<Trigger>(
         std::string("/engineer_mtc/") + service_names[i]);
+  health_subscription_ = node_->create_subscription<Health>(
+      "/engineer_mtc/recovery_status", 1, [this](Health::ConstSharedPtr m) {
+        last_health_ = std::chrono::steady_clock::now();
+        health_ = *m;
+        health_label_->setText(m->ready ? QStringLiteral("READY · 可接收下位机 START")
+                                        : QString::fromStdString(m->message));
+        health_label_->setStyleSheet(m->state >= Health::VERIFY_STOP ? "color:#e65b42;font-weight:bold" :
+                                     m->state == Health::WAITING ? "color:#d99030" : "");
+      });
   status_subscription_ = node_->create_subscription<Status>(
       "/engineer_mtc/task_status", rclcpp::QoS(1).reliable().transient_local(),
       [this](Status::ConstSharedPtr status) { updateStatus(*status); });
@@ -436,15 +452,24 @@ void MtcPanel::updateControls()
   const bool working = status_.phase == Status::WAITING_TARGET ||
       status_.phase == Status::WAITING_STORAGE || status_.phase == Status::SAMPLING || status_.phase == Status::PLANNING || status_.phase == Status::EXECUTING;
   const bool waiting = status_.phase == Status::WAITING_NEXT;
+  const bool offline = std::chrono::steady_clock::now() - last_health_ > std::chrono::seconds(2);
+  if (offline)
+  {
+    health_label_->setText("MTC 心跳中断，请检查节点和通信");
+    health_label_->setStyleSheet("color:#e65b42;font-weight:bold");
+  }
+  const bool locked = offline || health_.state >= Health::VERIFY_STOP;
   const bool idle = status_received_ && !pending && !working && !waiting && status_.phase != Status::READY;
-  const bool test = idle && !status_.automatic && status_.hardware_mode == 2;
+  const bool available = idle && !locked && !health_.start_pending;
+  const bool test = available && !status_.automatic && status_.hardware_mode == 2;
   const std::array<bool, CommandCount> allowed{
-      idle && !status_.automatic && status_.vision_ready, test, test,
-      !status_.automatic && status_received_ && !pending && status_.phase == Status::READY,
-      !status_.automatic && status_received_ && !pending && waiting && status_.execution_mode == "step",
-      pending || working || waiting || (status_received_ && status_.phase == Status::READY),
+      available && !status_.automatic && status_.vision_ready, test, test,
+      !locked && !status_.automatic && status_received_ && !pending && status_.phase == Status::READY,
+      !locked && !status_.automatic && status_received_ && !pending && waiting && status_.execution_mode == "step",
+      health_.start_pending || pending || working || waiting || (status_received_ && status_.phase == Status::READY),
       status_received_ && !pending && !working && status_.phase != Status::IDLE,
-      idle && status_.automatic && status_.vision_ready};
+      available && status_.automatic && status_.vision_ready,
+      idle && !offline && health_.state == Health::VERIFY_STOP};
   for (size_t i = 0; i < commands_.size(); ++i)
   {
     const auto &command = commands_[i];

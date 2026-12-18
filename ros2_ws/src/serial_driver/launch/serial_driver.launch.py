@@ -40,7 +40,7 @@ def launch_setup(context):
         # 先加载成 inactive，监督节点在新鲜 mode=2/3 时激活；控制权代次变化时先停用以清除旧轨迹。
         Node(package='controller_manager', executable='spawner',
              arguments=['arm_controller', 'gripper_controller', '--inactive', '--controller-manager-timeout', '30'], output='screen'),
-        Node(package='serial_driver', executable='hardware_supervisor',
+        Node(package='serial_driver', executable='hardware_supervisor', respawn=True, respawn_delay=1.0,
              parameters=[{'status_timeout': config['receive_timeout_ms'] / 1000.0}], output='screen'),
     ]
     return actions

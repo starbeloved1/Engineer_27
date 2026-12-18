@@ -19,10 +19,10 @@ from rclpy.serialization import deserialize_message
 from rosidl_runtime_py.convert import message_to_ordereddict
 
 from trajectory_stats import peak_stats
-from fixture import ROOT, inputs, snapshot
+from fixture import LAYOUT, ROOT, inputs, snapshot
 
 BINARY = ROOT/'ros2_ws/install/engineer_mtc/lib/engineer_mtc/pick_benchmark'
-DEFAULT = Path(__file__).with_name('2128.json')
+DEFAULT = LAYOUT
 STAGE_KEYS = [f'pick.{stage}_{factor}_scaling'
               for stage in ('pregrasp', 'approach', 'extract', 'gripper')
               for factor in ('velocity', 'acceleration')]

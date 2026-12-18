@@ -25,7 +25,7 @@ uint8_t checksum(const uint8_t *data, size_t size)
   for (size_t i = 0; i < size; ++i) sum += data[i];
   return static_cast<uint8_t>(sum & 0xff);
 }
-TxFrame encodeCommand(const JointValues &position, uint8_t pick_done)
+TxFrame encodeCommand(const JointValues &position, uint8_t pick_done, bool ready)
 {
   if (pick_done > kMaxRound)
     throw std::invalid_argument("非法 PICK_DONE");
@@ -45,17 +45,19 @@ TxFrame encodeCommand(const JointValues &position, uint8_t pick_done)
     throw std::invalid_argument("夹爪虚拟关节目标超出 [0, 0.01]");
   frame[14] = q <= kGripperOpen / 2 ? 1 : 0;
   frame[15] = pick_done;
+  frame[16] = ready && !pick_done;
   frame[frame.size() - 2] = checksum(frame.data() + 2, frame.size() - 4);
   frame[frame.size() - 1] = 0x0d;
   return frame;
 }
-bool decodeCommand(const TxFrame &packet, JointValues &position, uint8_t &pick_done)
+bool decodeCommand(const TxFrame &packet, JointValues &position, uint8_t &pick_done, bool *ready)
 {
   const auto *frame = packet.data();
   const auto n = packet.size();
   const uint8_t round = frame[15];
   if (frame[0] != 0xaa || frame[1] != 0x55 || frame[n - 1] != 0x0d ||
-      checksum(frame + 2, n - 4) != frame[n - 2] || round > kMaxRound || frame[14] > 1) return false;
+      checksum(frame + 2, n - 4) != frame[n - 2] || round > kMaxRound || frame[14] > 1 ||
+      frame[16] > 1 || (round && frame[16])) return false;
   JointValues result{};
   for (size_t i = 0; i < kArmJoints; ++i)
   {
@@ -64,6 +66,7 @@ bool decodeCommand(const TxFrame &packet, JointValues &position, uint8_t &pick_d
     result[i] = raw * kAngleUnit;
   }
   result[6] = frame[14] ? 0. : kGripperOpen;
+  if (ready) *ready = frame[16] != 0;
   pick_done = round;
   position = result;
   return true;

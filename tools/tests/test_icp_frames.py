@@ -17,7 +17,7 @@ from layout_cloud import LayoutCloud
 def test_pick_output_frames(tmp_path, workers):
     if os.environ.get('ROS_LOCALHOST_ONLY') != '1' or not int(os.environ.get('ROS_DOMAIN_ID', 0)):
         pytest.skip('requires a private localhost ROS domain')
-    root = Path(__file__).resolve().parents[3]
+    root = Path(__file__).resolve().parents[2]
     cfg = yaml.safe_load((root / 'ros2_ws/src/vision_nodes/icp_registration/config/icp_registration.yaml').read_text())
     cfg['icp_registration']['ros__parameters'].update(
         icp_workers=workers, target_frame='fixture_optical', ply_to_energy_xyz=[0., 0., 0.],

@@ -1,4 +1,5 @@
 #pragma once
+#include <engineer_msg/msg/recovery_status.hpp>
 #include <engineer_msg/msg/pick_queue_status.hpp>
 class QComboBox;
 class QCheckBox;
@@ -45,7 +46,8 @@ private:
     Next,
     Cancel,
     Replay,
-    PlanExchange,
+    Start,
+    Recover,
     CommandCount
   };
   struct Command
@@ -67,6 +69,11 @@ private:
   std::array<Command, CommandCount> commands_;
   Status status_;
   bool status_received_ = false;
+  using Health = engineer_msg::msg::RecoveryStatus;
+  rclcpp::Subscription<Health>::SharedPtr health_subscription_;
+  Health health_;
+  std::chrono::steady_clock::time_point last_health_{};
+  QLabel *health_label_;
   QLabel *status_label_;
   QLabel *detail_label_;
   QLabel *response_label_;

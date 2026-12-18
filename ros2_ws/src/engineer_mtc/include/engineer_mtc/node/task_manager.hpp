@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 #include "engineer_mtc/multi_pick/plan_queue.hpp"
 #include "engineer_mtc/multi_pick/workflow.hpp"
 #include "engineer_mtc/node/mtc_runtime.hpp"
@@ -21,7 +22,9 @@ public:
         queue_(node, runtime, feedback, target, executor)
   {
   }
-  void request(PlanRequest request, bool automatic, Response &response);
+  void request(PlanRequest request, bool automatic, Response &response, bool serial = false);
+  void recover(Response &response);
+  void publishHealth();
   void startExecution(bool next, Response &response);
   void cancel(Response &response, const std::string &reason = "用户取消任务");
   void replay(Response &response);
@@ -53,6 +56,9 @@ private:
 
   // 受理、提交、推进与取消串行化。耗时求解和运动期间释放锁，允许取消。
   std::mutex command_mutex_;
+  std::optional<std::chrono::steady_clock::time_point> pending_start_;
+  std::string pending_reason_;
+  std::chrono::steady_clock::time_point expiry_notice_until_{};
   std::thread worker_;
   std::string cancel_reason_;
   std::unique_ptr<ExecutionPlan> current_plan_;

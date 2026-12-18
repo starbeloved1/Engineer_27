@@ -31,14 +31,14 @@
 ./build.sh -j4 --packages-up-to engineer_mtc moveit_config
 ```
 
-默认使用 [2128.json](2128.json)，来自历史提交 5843601 的 logs/20261215_212801_460399/task_001。取同一 vision_token 首个有效的 base_link 六矿布局，实测槽 1、2、4、5，顺序 2→4→5。首矿的规划起点用最早执行关节采样近似。后两矿沿用现场约定的六轴零位、夹爪开度 0.01 m、速度为零。冻结的现场参数包括速度与加速度缩放 1.0、抓取姿态绕 X 翻转 π。使用当前机器人模型、空规划场景及当前目标矿，未重建现场其他障碍物。
+默认使用 [2128.json](data/2128.json)，来自历史提交 5843601 的 logs/20261215_212801_460399/task_001。取同一 vision_token 首个有效的 base_link 六矿布局，实测槽 1、2、4、5，顺序 2→4→5。首矿的规划起点用最早执行关节采样近似。后两矿沿用现场约定的六轴零位、夹爪开度 0.01 m、速度为零。冻结的现场参数包括速度与加速度缩放 1.0、抓取姿态绕 X 翻转 π。使用当前机器人模型、空规划场景及当前目标矿，未重建现场其他障碍物。
 
 按当前代码重新求解，IK 和 OMPL 有随机性。默认一轮，建议每项重复至少 10 轮。下列命令分别用于复测基线、暂改单个参数和对比当前工作区 YAML。每次都从相同的现场参数开始，单项覆盖不修改项目配置。最后一条会同时改变多个参数，仅用于核对配置。
 
 ```bash
-./tools/benchmark/run.sh --repeat 10 --compare tools/benchmark/baseline-2128.json
-./tools/benchmark/run.sh --repeat 10 --set pick.pregrasp_distance=0.11 --compare tools/benchmark/baseline-2128.json
-./tools/benchmark/run.sh --profile main --compare tools/benchmark/baseline-2128.json
+./tools/benchmark/run.sh --repeat 10 --compare tools/benchmark/data/baseline-2128.json
+./tools/benchmark/run.sh --repeat 10 --set pick.pregrasp_distance=0.11 --compare tools/benchmark/data/baseline-2128.json
+./tools/benchmark/run.sh --profile main --compare tools/benchmark/data/baseline-2128.json
 ```
 
 可用 `--out .cache/benchmark/实验名` 指定新目录，不覆盖已有数据。`--compare` 也接受上次的结果目录。比较前检查冻结输入，打印不同设置并把差值写到 summary.json。模型变化会提示。若要从其他实车任务提取输入，使用 `--task logs/批次/task_001`，需要同批次 parameters.yaml 和任务内的 summary.json、layout.jsonl、joints.jsonl。也可用 `--input 路径/input.json` 固定输入。新场景先建立自己的基线。
@@ -59,7 +59,7 @@
 
 | 实验 | 改动 | 成功 | 首矿求解中位 | 三矿求解中位 | 计划动作中位 | 动作 P95 | 候选最短合计中位 |
 |---|---|---:|---:|---:|---:|---:|---:|
-| [B00](baseline-2128.json) | 原评分，21:28 现场参数 | 10/10 | 0.394 | 2.476 | 21.114 | 21.292 | 18.888 |
+| [B00](data/baseline-2128.json) | 原评分，21:28 现场参数 | 10/10 | 0.394 | 2.476 | 21.114 | 21.292 | 18.888 |
 
 B00 使用 main 3a227e7 加离线工具，构建指纹及逐轮时间见链接。不同单项的中位数不保证相加等于总量中位数。此处没有验证实车节省时间。
 
@@ -68,9 +68,9 @@ B00 使用 main 3a227e7 加离线工具，构建指纹及逐轮时间见链接�
 默认 B00，保留原代价选优。参数 `--experiment` 选择逐项累加的方案。进入工程根目录执行。
 
 ```bash
-./tools/benchmark/run.sh --experiment B01 --repeat 10 --compare tools/benchmark/baseline-2128.json
-./tools/benchmark/run.sh --experiment B03 --repeat 10 --compare tools/benchmark/baseline-2128.json
-./tools/benchmark/run.sh --experiment B04 --repeat 30 --compare tools/benchmark/baseline-2128.json
+./tools/benchmark/run.sh --experiment B01 --repeat 10 --compare tools/benchmark/data/baseline-2128.json
+./tools/benchmark/run.sh --experiment B03 --repeat 10 --compare tools/benchmark/data/baseline-2128.json
+./tools/benchmark/run.sh --experiment B04 --repeat 30 --compare tools/benchmark/data/baseline-2128.json
 ./tools/benchmark/run.sh --experiment B04 --set pick.approach_acceleration_scaling=0.8
 ```
 
@@ -78,11 +78,11 @@ B00 使用 main 3a227e7 加离线工具，构建指纹及逐轮时间见链接�
 - B03 将 OPEN 与预抓取起点放在同一时刻，额外等待为零。到达抓取点发 CLOSE，0.300 秒后开始拔离。summary.json 中 switch_timeline 相对每颗矿起点，候选 raw_seconds 保留原始轨迹时间。正式执行已采用同样时序，实际夹紧时间待验证。
 - B04 增加预抓取、接近、拔离、夹爪各自的缩放。参数为 `pick.<阶段>_<类型>_scaling`，阶段为 pregrasp、approach、extract、gripper，类型为 velocity、acceleration，范围 (0,1]。默认继承全局值。夹爪缩放只影响原始连续轨迹，离散开关模型仍按 0 和 0.300 秒计时。
 
-详细结果见 [P0 实验记录](P0.md)。
+详细结果见 [P0 实验记录](reports/P0.md)。
 
 ## P1 关节上限和阶段缩放
 
-沿用 B04 的布局、开闭爪计时及时间选优。以下选项只改变独立回放进程，运行前重新编译 engineer_mtc。结果与解读见 [P1.md](P1.md)。
+沿用 B04 的布局、开闭爪计时及时间选优。以下选项只改变独立回放进程，运行前重新编译 engineer_mtc。结果与解读见 [P1.md](reports/P1.md)。
 
 ```bash
 ./tools/benchmark/run.sh --experiment B04 --repeat 10 --velocity 1,1,2,2,1,1 --acceleration 2
@@ -98,7 +98,7 @@ B00 使用 main 3a227e7 加离线工具，构建指纹及逐轮时间见链接�
 
 ## P1-expanded 扩展速度与加速度范围
 
-使用 P1 的 trim 方案。预抓取、接近、拔离的速度缩放依次为 0.85、0.50、0.75，加速度缩放均为 1。每次只修改回放进程的模型关节上限。完整结果见 [P1-expanded.md](P1-expanded.md)。
+使用 P1 的 trim 方案。预抓取、接近、拔离的速度缩放依次为 0.85、0.50、0.75，加速度缩放均为 1。每次只修改回放进程的模型关节上限。完整结果见 [P1-expanded.md](reports/P1-expanded.md)。
 
 ```bash
 ./tools/benchmark/run.sh sweep --expanded --jobs 4 --repeat 10 --out .cache/benchmark/my-p1-expanded
@@ -109,4 +109,4 @@ B00 使用 main 3a227e7 加离线工具，构建指纹及逐轮时间见链接�
 
 ## P2 规划计算耗时（已停止）
 
-保留历史串行回放入口 `./tools/benchmark/run.sh planning --only B11_5 --out .cache/benchmark/my-plan`。未采用这些搜索参数改动，未接入方向重排。[记录](P2.md)
+保留历史串行回放入口 `./tools/benchmark/run.sh planning --only B11_5 --out .cache/benchmark/my-plan`。未采用这些搜索参数改动，未接入方向重排。[记录](reports/P2.md)

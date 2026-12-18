@@ -3,7 +3,7 @@
 set -eo pipefail
 tools_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
-  echo '用法：./tools/preview_robot.sh [urdf:=FILE] [gui:=false] [rviz:=false]'
+  echo '用法：./tools/preview/robot.sh [urdf:=FILE] [gui:=false] [rviz:=false]'
   echo '默认加载 assets/engineer/arm.urdf，打开 RViz 和关节角度滑块窗口'
   echo '坐标轴为 X 红、Y 绿、Z 蓝，显示所有 URDF 坐标系名称'
   echo '滑块调整模型关节角度，旋转关节数值单位为弧度；Center 回到滑块中位'

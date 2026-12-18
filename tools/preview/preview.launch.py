@@ -129,7 +129,7 @@ def create_nodes(context):
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument(
-            "urdf", default_value=str(Path(__file__).resolve().parents[1] / "assets/engineer/arm.urdf")
+            "urdf", default_value=str(Path(__file__).resolve().parents[2] / "assets/engineer/arm.urdf")
         ),
         DeclareLaunchArgument("gui", default_value="true"),
         DeclareLaunchArgument("rviz", default_value="true"),

@@ -230,7 +230,7 @@ if [[ "$mode" == vision || "$debug" == false ]]; then
     fi
   fi
   if [[ "$start_bridge" == true ]]; then
-    start_launch camera_driver foxglove_bridge.launch.py "${bridge_arguments[@]}"
+    start_launch --sidecar camera_driver foxglove_bridge.launch.py "${bridge_arguments[@]}"
   fi
   start_launch --sidecar video_recorder video_recorder.launch.py "${recorder_arguments[@]}"
 fi
@@ -243,7 +243,7 @@ if [[ "$mode" == pose && "$debug" == true ]]; then
     start_launch pnp_solver pnp_solver.launch.py "${pnp_arguments[@]}"
   fi
   if [[ "$start_bridge" == true ]]; then
-    start_launch camera_driver foxglove_bridge.launch.py "${bridge_arguments[@]}"
+    start_launch --sidecar camera_driver foxglove_bridge.launch.py "${bridge_arguments[@]}"
   fi
   start_launch --sidecar video_recorder video_recorder.launch.py "${recorder_arguments[@]}"
 fi

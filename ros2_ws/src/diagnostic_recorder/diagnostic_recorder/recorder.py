@@ -16,7 +16,7 @@ from .tracking import Tracking
 from sensor_msgs.msg import JointState
 from vision_msgs.msg import Detection2DArray
 from rosidl_runtime_py.convert import message_to_ordereddict
-from engineer_msg.msg import (TaskStatus, PickDiagnostics, PickQueueStatus, IcpDiagnostics, MineralLayout,
+from engineer_msg.msg import (RecoveryStatus, TaskStatus, PickDiagnostics, PickQueueStatus, IcpDiagnostics, MineralLayout,
                               HardwareStatus, VisionFrame, StorageRequest, VisionStatus,
                               RecorderStatus, ExecutionDiagnostics, VisionHealth)
 
@@ -105,6 +105,8 @@ class Recorder(Node):
         self.period = 1. / options['joint_sample_hz']
         latched = QoSProfile(depth=64, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         base = '/vision/icp/object_poses'
+        self.create_subscription(RecoveryStatus, "/engineer_mtc/recovery_status",
+                                 lambda msg: self.changed("recovery", msg), 10)
         self.create_subscription(TaskStatus, '/engineer_mtc/task_status', self.status, latched)
         self.create_subscription(HardwareStatus, '/serial_driver/status', self.hardware, latched)
         for cls, topic, kind, qos in [

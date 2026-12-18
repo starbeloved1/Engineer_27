@@ -66,6 +66,7 @@ MtcNode::MtcNode(const rclcpp::NodeOptions &options) : Node("engineer_mtc", opti
   runtime_.tf_buffer_ = std::make_unique<tf2_ros::Buffer>(get_clock());
   runtime_.tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*runtime_.tf_buffer_);
   const auto qos = rclcpp::QoS(1).reliable().transient_local();
+  runtime_.recovery_pub_ = create_publisher<engineer_msg::msg::RecoveryStatus>("~/recovery_status", 1);
   runtime_.status_pub_ = create_publisher<Status>("~/task_status", qos);
   runtime_.execution_pub_ = create_publisher<engineer_msg::msg::ExecutionDiagnostics>(
       "~/execution_diagnostics", 16);
@@ -164,6 +165,8 @@ MtcNode::MtcNode(const rclcpp::NodeOptions &options) : Node("engineer_mtc", opti
               {
                 task_manager_->startExecution(true, *r);
               });
+  runtime_.recover_service_ = service("~/recover",
+      [this](Trigger::Request::SharedPtr, Trigger::Response::SharedPtr r) { task_manager_->recover(*r); });
   runtime_.cancel_service_ =
       service("~/cancel",
               [this](Trigger::Request::SharedPtr, Trigger::Response::SharedPtr r)
@@ -183,6 +186,7 @@ MtcNode::MtcNode(const rclcpp::NodeOptions &options) : Node("engineer_mtc", opti
       {
         task_manager_->monitor();
         task_manager_->monitorHardware();
+        task_manager_->publishHealth();
         executor_->refreshGripper();
         target_->previewTarget();
       });

@@ -1,6 +1,6 @@
 # Engineer_27 协作约定
 
-最后更新：2026-12-17。
+最后更新：2026-12-18。
 
 ## 工作环境与提交规则
 
@@ -8,11 +8,26 @@
 - 车上实验按独立问题拆补丁。先记症状、假设和验证方式，做必要构建或检查，实测前只暂存本次相关文件并本地提交，提交说明写清模块、问题和改法。记录实测对应的提交、实际配置、批次目录、结果与遗留问题。实验结束后单独提交本次需要保留的日志和实验记录，不混入下一轮代码。不要擅自推送。
 - main 开发由用户自行提交。以当前 main 为基线，逐项参考 jetson，保留 main 配置和用户改动。未获明确要求不得合并、切分支、暂存、提交或推送。
 
+## 2026-12-18 工具目录
+
+- [工具索引](tools/README.md) 列出入口。正式启动依赖留在 tools/internal，自启动管理在 tools/systemd。预览和离线模型工具分别在 tools/preview、tools/model。跨包测试在 tools/tests，各 ROS 包的 test 目录继续由包内构建系统管理。离线基准输入在 tools/benchmark/data，历史报告在 tools/benchmark/reports。
+
+## 2026-12-17 自启动和 READY
+
+- 自启动仍固定读取 config/1.json。tools/systemd/manage.sh install 按当前运行用户和路径安装并启用，restart 立即重启或启动，详见 README。没有在本机安装服务。
+- 现行 V0.5 上位机 TX 19 字节，偏移 16 READY、17 CHK、18 帧尾。RX 33 字节不变。只在自动多矿允许新 START 时置位，断流不可沿用旧值。两机重建，嵌软同步升级。历史记录中的 V0.4 TX 18 字节已过期。
+
+## 2026-12-17 故障恢复
+
+- 空闲、稳定 mode 2 的多矿自动串口 START 最多等 3 秒，忙时不排队。取消、反馈失效和控制代次变化清除等待。普通断流可在控制器释放、握手清零和连续静止后恢复，旧轨迹及旧轮次不续跑。存矿交接中断、串口 I/O 异常等硬件锁定仍需现场核实。
+- 任务结果看 TaskStatus，实时可恢复性看 RecoveryStatus。RViz「恢复 MTC」只用于人工核实现场后的执行锁定，禁止直接清标志或伪造终态。两机需重建消息和面板。具体阈值与操作见 [多矿调试](MULTI_PICK.md)。仅经本地虚拟串口、隔离模拟和离屏面板验证，未部署车端或修改 MCU。
+- Foxglove Bridge 和录像均为旁路。systemd 模板异常退出重启等待为 5 秒，修改模板不代表车上已启用。
+
 ## 2026-12-17 组合启动、取矿和诊断
 
 - mode 2 单矿、多矿共用时间优先评分。取矿、独立存矿、兑矿只使用 robot.velocity_scaling 和 robot.acceleration_scaling，默认均为 1.0。六轴上限 2 rad/s、4 rad/s²。旧分段缩放仅在离线 B04 对照中有效。时间参数化后的采样峰值可能超过名义上限。实车运动能力及夹紧时序待验证。
 - 串口 V0.4 的 GRIP 上下行只接受 0 张开、1 闭合，MCU 必须一起升级。取矿预抓取合并机械臂与开爪，闭爪目标保持 0.3 秒。保留三阶段和存矿交接。
-- 正式回放用 tools/benchmark/run.sh --experiment current，默认 B00 是历史对照。历史 [P0](tools/benchmark/P0.md)、[P1](tools/benchmark/P1.md)、[P1 扩展](tools/benchmark/P1-expanded.md) 保留。按用户要求停止 P2，未采用搜索参数改动。
+- 正式回放用 tools/benchmark/run.sh --experiment current，默认 B00 是历史对照。历史 [P0](tools/benchmark/reports/P0.md)、[P1](tools/benchmark/reports/P1.md)、[P1 扩展](tools/benchmark/reports/P1-expanded.md) 保留。按用户要求停止 P2，未采用搜索参数改动。
 
 - 多矿提速先运行 [21:28 离线基准](tools/benchmark/README.md)。默认取现场参数，使用当前求解算法，保留存矿回零静止交接。逐次只改一项并记录成功率、规划耗时和计划动作耗时的变化，区分离线预测和实车验证。
 
@@ -41,7 +56,7 @@
 | --- | --- | --- |
 | 视觉取单个矿 | 已完成 | 保留已有能力，修改共享模块时注意兼容 |
 | 放矿／存矿 | 已有代码，独立入口与结构已重构；实机仍未验证 | 本轮按用户授权解耦，不扩展动作或宣称实机可用 |
-| 视觉取多个矿／六矿有序取放 | 已接入手动、自动三矿与模拟存矿 | V0.4 待 MCU 联调、实物验证与邻矿干涉验证 |
+| 视觉取多个矿／六矿有序取放 | 已接入手动、自动三矿与模拟存矿 | V0.5 待 MCU 联调、实物验证与邻矿干涉验证 |
 | 兑矿／能量单元装配 | 视觉定位已有离线验证；兑矿抓柱第一版已接入，装配动作未实现 | 当前先验证预抓取与前进夹紧，不能标记为实机抓柱或兑矿完成 |
 
 - “已有代码”“可用”“验证通过”必须区分。README、服务入口或预留模式不能证明功能可用。
@@ -90,7 +105,7 @@
 - 相机共享配置现位于 `ros2_ws/src/camera_driver/camera_driver/config/camera.yaml`。迁移不改变包名、节点名、话题、图像参数和录像行为，`camera_config` 与 JSON 录像参数覆盖仍沿用现有入口。
 - 2026-12-13 本车切换 main 后构建遇到旧目录缓存：camera_driver 的 CMake 缓存及 video_recorder 的构建链接仍指向已删除的 vision_nodes 下旧路径。已将这两个包原有 build/install 目录移至 `.cache/build_migration/` 的时间戳备份中，供下次构建重新生成；保留源码和其他包产物，本轮未代用户重编，修复后的构建结果待确认。
 - 用户于 2026-12-02 要求录像改为旁路：`run.sh` 中 `video_recorder` 只加入统一清理列表，不加入核心退出监测列表。录像正常／异常退出不停止主链路；核心 launch 退出、Ctrl+C 或总入口退出时仍统一关闭录像。适用于取矿、兑矿和比赛组合；仅启动录像时随其自身结束。录像 launch 的 Shutdown 仅结束自身旁路 launch，不触发核心停机。
-- 旁路验证：录像包构建通过；18 项隔离替身进程测试通过，覆盖录像退出码 0／7／SIGKILL、各模式核心故障、Ctrl+C 统一退出及仅录像运行；未启动真实相机、串口或机械臂。回归入口为 `tools/internal/tests/test_run_supervision.py`。
+- 旁路验证：录像包构建通过；18 项隔离替身进程测试通过，覆盖录像退出码 0／7／SIGKILL、各模式核心故障、Ctrl+C 统一退出及仅录像运行；未启动真实相机、串口或机械臂。回归入口为 `tools/tests/test_run_supervision.py`。
 - 2026-12-02 相机分组迁移验证：两个包构建通过，迁移的 13 个源码／配置文件哈希一致；两条视觉流程配置合并、安装资源与启动参数解析通过；合成 RGB 图像录制并回读 12 帧 MP4，验证新位置的录像目录解析、30 FPS 配置读取、尺寸及通道转换。未启动真实相机、串口或机械臂，不替代车测。
 - `ros2_ws/src/pose_solver/`：用户于 2026-12-02 确定的兑矿视觉功能分组，与 `vision_nodes/` 并列，本身不是包。`pose_detector` 保持 Python，做 YOLO 关键点检测；`pnp_solver` 按用户要求改为 C++，做关键点滤波、配对、PnP、质量输出和包内 TF。用户明确暂不独立划分 `pose_transform` 包。
 - `ros2_ws/src/engineer_msg/`：2026-12-03 按用户要求将原视觉接口包改为项目统一消息包，并迁入 MTC 的任务状态（现名 `TaskStatus`）和串口的 `HardwareStatus`。当时共 7 个消息，后续扩展见单目标自动化约定：`TaskStatus`、`HardwareStatus`、`Keypoint2D`、`PoseDetection`、`PoseDetectionArray`、`CorePose`、`CorePoseArray`。其他包不再保存或生成自定义 `.msg`；新增自定义消息统一放在本包，避免接口包反向依赖算法或业务包。
@@ -124,7 +139,7 @@
 - 2026-12-06 用户确认将 pick.object_to_tcp_xyz／rpy 全部设为零，主 YAML 与 pick planner 默认值同步：抓取视觉输出物体原点，TCP 与物体坐标系同向；approach_axis 仍为 TCP +X，因此沿物体 +X 接近。移除这两项历史模型换算补偿，不改变 robot.tip_to_tcp 机械标定或 exchange 的 +Z 10 cm 抓取偏移；engineer_mtc 构建、YAML 参数核对及差异检查通过，本次抓取目标调整尚未进行实机验证。
 - 2026-12-06 用户明确取矿物体坐标统一为 URDF energy_link，PLY 仅保留在 ICP 内部配准／后处理及发布前的 PLY→URDF 换算。energy_link 原点为腰部碰撞盒中心，+Z 朝小头；视觉两个位姿话题（含约束前的 raw_object_poses）及 object_* TF 均为该物体定义，header.frame_id 另行指定表达参考系。MTC 视觉／手动目标、场景、附着和存矿沿用 energy_link；pick.extraction_axis 主 YAML 与代码默认值统一为 [0,0,-1]，取消历史 PLY 轴换算的小角度补偿。TCP 局部接近轴、机械工具标定及基座系存矿入槽方向各保持原定义，不将所有参考系混为物体系；兑矿继续采用科技核心／兑换柱的独立目标定义。
 - URDF 约定整理验证：engineer_mtc 构建、两份 YAML 解析及参数核对、差异检查通过；检查确认 MTC 不再残留 PLY 方向补偿，视觉已有发布前换算保持原样。未连接真实设备或进行本次抓取／拔矿的实机验证。
-- `ros2_ws/src/serial_driver/`：硬件、串口协议及模拟硬件；mode 2、3 均可启用自动控制发送；mode 2 对应取矿／存矿，mode 3 对应兑矿抓柱。统一使用 V0.4，见通信协议.md。上位机接入不证明 MCU 或实机已验证。
+- `ros2_ws/src/serial_driver/`：硬件、串口协议及模拟硬件；mode 2、3 均可启用自动控制发送；mode 2 对应取矿／存矿，mode 3 对应兑矿抓柱。统一使用 V0.5，见通信协议.md。上位机接入不证明 MCU 或实机已验证。
 - `ros2_ws/src/moveit_config/`、`ros2_ws/src/sim_controller/`：MoveIt 配置、模拟和 RViz 控制相关实现。
 - `assets/engineer/arm.urdf` 与 `assets/engineer/meshes/`：当前机器人模型；`assets/energy/`：矿模型；`assets/source/`：原始资料归档，不随意覆盖或重生成。
 - 旧工作区说明中提到的 `act_interfaces/action/PlanMotion.action`、旧 `assets/arm.urdf` 和早期实验／文档路径不代表当前仓库仍存在；使用前先查找，不以旧说明替代当前接口。
@@ -135,7 +150,7 @@
 - TargetProcessor 配合 vision_manager 在视觉 plan/start 后锁定目标，重新采集带本次 token 的位姿，默认 5 帧。取矿默认 5 秒采集，取得快照立即解锁，兑矿按原流程在终态解锁。超时、失败、取消均不重试。plan_manual 和 plan_place 仅限手动 mode 2 且不锁框。新增 VisionFrame、VisionStatus、TargetLock 服务，更新 TaskStatus 和 PoseDetectionArray，外部消费者需同步构建。旧 PoseArray 继续发布，MTC 输入改为 pose_topic 后附 /session。
 - 比赛 debug=false 常驻共享相机、录像、Bridge、MTC 与控制链路。vision_manager 的监督器只启动当前 mode 的业务视觉进程，等旧组退出后再加载新组，未就绪立即拒绝视觉指令，需重新发起。调试 vision 和 pose 可独立运行。取矿默认改用仓库已有的 model/best.pt，两个检测包通过包内相对链接安装仓库模型，避免 symlink-install 在父目录创建额外资源。
 - 单目标自动化初版验证范围：14 包全量构建、21 项隔离检查通过。项目 MoveIt 模型、模拟串口和合成视觉会话下，两种业务均完成手动分步与自动连续规划执行，验证入口互斥、旧帧隔离、3 秒超时、取消、模式切换与规划无解退出。使用替身推理和合成图像、点云、内参验证实际 ROS 视觉进程 1→2→3→2→1 切换。未验证真实模型推理速度、实拍精度、Jetson 资源、实机运动或可靠夹持。具体命令见 README。
-- 2026-12-12 调度重构保留现有服务、消息、参数与动作语义。engineer_mtc 构建和 tools/internal/tests 的 21 项检查通过。另用临时 ROS 脚本、模拟串口、合成视觉帧和项目 MoveIt 模型验证 mode 2／3 手动分步与自动连续执行、采样超时、模式切换、取消解锁与重播，mode 3 另测手动连续和规划无解后重新发起。未验证实机、实际视觉推理或存矿运动。
+- 2026-12-12 调度重构保留现有服务、消息、参数与动作语义。engineer_mtc 构建和 tools/tests 的 21 项检查通过。另用临时 ROS 脚本、模拟串口、合成视觉帧和项目 MoveIt 模型验证 mode 2／3 手动分步与自动连续执行、采样超时、模式切换、取消解锁与重播，mode 3 另测手动连续和规划无解后重新发起。未验证实机、实际视觉推理或存矿运动。
 
 ## 六矿布局与手动、自动三矿（2026-12-13）
 
@@ -163,7 +178,7 @@
 - `vision_core` 以 mineral_layout、layout_estimator 替换旧二维约束。单矿输出独立目标，关闭六矿约束。多矿锁框后使用 energy_link 位置和轴线，按采集时刻转到基座拟合，五帧融合。视觉返回六个位姿及观测标志，选矿归 MTC。初始快照提交后释放视觉。
 - 单矿等待目标框号存在，多矿至少 3 框。触发后固定整组框。TargetLock.target_index 指定单矿原始框号，只有该 ROI 参与 ICP，VisionFrame.roi_ids 保留原编号。多矿按原始下标汇总并行结果，兑矿沿用位姿下标。修改消息后所有端同步重编重启。
 - 当前取矿 ICP 优先复用本代次同一框成功结果，重新初始化时 PCA 只取一向，轴线退化时才用旧翻转初值。内点 RMSE、内点比例和轴向覆盖率共同验收。单矿不能保证大小头方向，多矿以六矿布局定向。
-- 取矿调试话题默认 camera_link，业务 /session 和 /layout 共用 base_frame（默认 base_link），按采集时刻查 TF。多矿采集的 /session 为空位姿心跳。MTC 对已在基座的位姿直接平均，保留兑矿和手动输入的 TF 兼容能力。tools/internal/tests/test_icp_frames.py 覆盖缺失 TF、恢复、坐标核对和多矿心跳。
+- 取矿调试话题默认 camera_link，业务 /session 和 /layout 共用 base_frame（默认 base_link），按采集时刻查 TF。多矿采集的 /session 为空位姿心跳。MTC 对已在基座的位姿直接平均，保留兑矿和手动输入的 TF 兼容能力。tools/tests/test_icp_frames.py 覆盖缺失 TF、恢复、坐标核对和多矿心跳。
 - 单矿和多矿共用 ICP 前的 SOR 滤波参数 `sor_std_mul`，默认 2.0。
 - `pick.multi_target` 默认 false。mode 2 复用 plan、execute、next_stage 和自动 start，`multi_pick/workflow` 依据 pick_order 默认 [1,2,4]，每次按当前关节状态复用原取矿规划和阶段执行。整轮共用 task_id，前两次 WAITING_STORAGE，第三次拔离保持附着。场景只管理当前活动矿。任何失败或取消直接退出，不换矿、不恢复。
 - 2026-12-13 多矿手动整轮只 plan 一次，step 每矿 execute 加两次 next_stage，auto 每矿一次 execute。前两矿拔离后自动存矿并规划下一矿，停在 READY 等待下一次 execute。配置示例 config/multi_pick_step.json，保留原有 multi_pick.json 全自动示例。
@@ -177,7 +192,7 @@
 - 取矿识别能量单元，兑矿定位科技核心并完成装配动作；不要直接将现有矿检测输出当作科技核心位姿。
 - 既有方向是先参考北理单目关键点 + PnP 兑矿方案的功能与算法链路，按本项目习惯组织代码；这是此前确认的方向，不能据此声称已实现。若用户调整方案，及时更新本文件。
 - 兑矿模型：用户于 2026-12-02 确定使用港科 `RM26_engineer_exchange_model/yolopose/v11.02/best.pt`，后自行移至 `model/pose.pt`。模型元数据保存在 `model/HKUST_openvino_metadata.yaml`，不再使用旧 `model/exchange/` 路径。用户同时调整了取矿模型文件，不擅自还原或改写其改动。
-- 原 `pose.pt` 含 NumPy 2／Albumentations 训练状态，当前 NumPy 1 环境直接加载失败。已保留原件，新增 `tools/prepare_pose_checkpoint.py` 离线生成 `model/pose_inference.pt`，清除训练元数据，541 个网络参数／buffer 与原件逐项一致；定位包默认安装和加载推理副本，运行时保持 NumPy 1.26.4。准备环境与推理环境分开，不能通过升级 ROS 环境到 NumPy 2 规避问题。
+- 原 `pose.pt` 含 NumPy 2／Albumentations 训练状态，当前 NumPy 1 环境直接加载失败。已保留原件，新增 `tools/model/prepare_pose_checkpoint.py` 离线生成 `model/pose_inference.pt`，清除训练元数据，541 个网络参数／buffer 与原件逐项一致；定位包默认安装和加载推理副本，运行时保持 NumPy 1.26.4。准备环境与推理环境分开，不能通过升级 ROS 环境到 NumPy 2 规避问题。
 - 兑矿视觉当前输出（2026-12-06 源码核对）：`pose_detector` 发布 `/pose_solver/detections`（`PoseDetectionArray`）；`pnp_solver` 发布 `/pose_solver/core_observations`（`CorePoseArray`）及 `/pose_solver/object_poses`（`PoseArray`，原 core_poses 已更名）。独立光学系话题已删除，光学系完整 PnP 解仅作为内部中间数据。目标参考系默认 `camera_link`，可配置 `base_link` 或留空保持光学系；严格查询采集时刻 TF，失败时目标系结果无效，不使用其他时刻 TF 回退。
 - 两种输出均使用兑换柱末端中心为原点，位置 m／单位四元数，保留采集时间；先做 TF，再将原始几何 `object_axis_xyz`（默认 +X）表示为输出物体的 +Z，采用最短旋转，不保留完整 PnP 解绕柱轴的转角，不添加 TCP 偏移。质量指标仍对应简化前的 PnP 解。`PoseArray` 只包含有效目标，`CorePoseArray` 还保留失败候选及质量信息。漏检、解算失败、时间戳／内参异常、TF 失败和断流均显式标记无效／清空有效位姿，不刷新旧观测时间。候选序号仅为逐帧关联，不保证跨帧身份。已作为 MTC exchange 抓柱的视觉输入；尚未实现装配动作。
 - 当前核心几何参考北理配置（见 `ros2_ws/src/pose_solver/pnp_solver/config/core_points.yaml`），未加入北理 IMU、固定相机平移和执行目标偏移，实物几何及相机外参仍须核对。

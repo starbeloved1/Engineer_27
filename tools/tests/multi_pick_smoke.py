@@ -19,12 +19,12 @@ from vision_msgs.msg import Detection2DArray
 from std_srvs.srv import Trigger
 from std_msgs.msg import UInt8
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('case', choices=['close_cancel', 'serial_start', 'start_retry', 'scene_change', 'brief', 'background_cancel', 'forecast_fail2', 'forecast_fail3', 'replan', 'serial', 'nonzero',
+    parser.add_argument('case', choices=['recover', 'close_cancel', 'serial_start', 'start_retry', 'scene_change', 'brief', 'background_cancel', 'forecast_fail2', 'forecast_fail3', 'replan', 'serial', 'nonzero',
                                          'multi_pause_cancel', 'cloud','sparse', 'success', 'cancel', 'fail', 'timeout', 'pick', 'exchange',
                                          'roi', 'manual', 'stale', 'plan_fail', 'multi_step', 'multi_continuous',
                                          'multi_cancel', 'multi_fail', 'multi_preview', 'budget', 'planning_cancel',
@@ -35,7 +35,7 @@ def main():
     x,z = args.center
     if os.environ.get('ROS_LOCALHOST_ONLY') != '1' or not int(os.environ.get('ROS_DOMAIN_ID', 0)):
         raise SystemExit('Set ROS_LOCALHOST_ONLY=1 and an isolated nonzero ROS_DOMAIN_ID')
-    multi = case not in ('close_cancel', 'pick', 'exchange', 'place', 'place_fixture', 'manual', 'manual_continuous', 'roi')
+    multi = case not in ('recover', 'close_cancel', 'pick', 'exchange', 'place', 'place_fixture', 'manual', 'manual_continuous', 'roi')
     manual = case in ('manual', 'manual_continuous', 'place', 'place_fixture') or case.startswith('multi_')
     step = case not in ('multi_continuous', 'manual_continuous', 'place', 'place_fixture')
     mode = 3 if case == 'exchange' else 2
@@ -43,6 +43,10 @@ def main():
     node = rclpy.create_node('pick_smoke')
     q = QoSProfile(depth=10, durability=DurabilityPolicy.TRANSIENT_LOCAL)
     statuses, hw, requests, locks, procs = [], [], [], [], []
+    from engineer_msg.msg import RecoveryStatus
+    recovery = []
+    node.create_subscription(RecoveryStatus, '/engineer_mtc/recovery_status', recovery.append, 10)
+    pause_input = case == 'serial_start'
     token = 0
     samples = 0
 
@@ -66,7 +70,7 @@ def main():
     trigger = node.create_publisher(UInt8, '/serial_driver/mock_start', 10)
     duplicates = node.create_publisher(StorageRequest, '/serial_driver/storage_request', 10)
     clients = {name: node.create_client(Trigger, '/engineer_mtc/'+name)
-               for name in ('start', 'plan', 'execute', 'next_stage', 'cancel', 'replay', 'plan_place')}
+               for name in ('start', 'plan', 'execute', 'next_stage', 'cancel', 'replay', 'plan_place', 'recover')}
 
     def lock(req, res):
         nonlocal token, samples
@@ -105,6 +109,8 @@ def main():
 
     def feed():
         nonlocal samples
+        if pause_input:
+            return
         if case == 'start_retry' and len(locks) == 1 and token:
             return  # pause the first capture so we can cancel it
         if locks and not token and case != 'start_retry':
@@ -222,7 +228,7 @@ def main():
             launch('serial_driver', 'serial_driver', 'hardware_config:='+str(hardware))
             launch('moveit_config', 'moveit')
             launch('engineer_mtc', 'engineer_mtc', 'mtc_config:='+str(mtc), 'hardware_config:='+str(prediction))
-            wait(lambda: hw and hw[-1].tx_enabled and statuses and statuses[-1].vision_ready and
+            wait(lambda: hw and hw[-1].tx_enabled and statuses and (pause_input or statuses[-1].vision_ready) and
                  all(c.service_is_ready() for c in clients.values()))
             assert hw[-1].use_mock_hardware and hw[-1].mode == mode
             def level(value):
@@ -235,6 +241,22 @@ def main():
                 until = time.monotonic() + .35
                 wait(lambda: time.monotonic() >= until)
 
+            if case == 'start_retry':
+                wait(lambda: recovery and recovery[-1].ready)
+            if case == 'serial_start':
+                call('recover', False)
+                for cancel in (True, False):
+                    level(1)
+                    wait(lambda: recovery and recovery[-1].start_pending)
+                    assert not recovery[-1].ready
+                    if cancel:
+                        call('cancel')
+                    wait(lambda: not recovery[-1].start_pending, 5)
+                    assert not locks and statuses[-1].task_id == 0
+                    level(0)
+                level(1)
+                wait(lambda: recovery[-1].start_pending)
+                pause_input = False
             if case in ('serial_start', 'start_retry'):
                 level(1)
                 wait(lambda: len(locks) == 1)
@@ -249,9 +271,10 @@ def main():
                     wait(lambda: len(locks) == 2)
                 wait(lambda: statuses[-1].phase == S.EXECUTING)
                 level(0)
+                wait(lambda: not recovery[-1].ready)
                 level(1)  # busy edge must be consumed, never queued
                 level(1)
-                assert hw[-1].start_sequence == len(locks) + 1
+                assert hw[-1].start_sequence == len(locks) + (3 if case == 'serial_start' else 1)
             else:
                 if case in ('multi_preview', 'pick', 'exchange'):
                     level(1)
@@ -259,6 +282,24 @@ def main():
                     assert not locks and statuses[-1].task_id == 0
                     level(0)
                 call('plan' if manual else 'start')
+            if case == 'recover':
+                wait(lambda: statuses[-1].phase == S.EXECUTING)
+                settle()  # stop our private mock MoveIt after the goal is accepted
+                moveit = procs[1]
+                try:
+                    os.killpg(moveit.pid, signal.SIGSTOP)
+                    wait(lambda: recovery and recovery[-1].state == RecoveryStatus.VERIFY_STOP, 40)
+                    call('recover', False)
+                    call('start', False)
+                finally:
+                    os.killpg(moveit.pid, signal.SIGCONT)
+                wait(lambda: statuses[-1].phase in (S.CANCELED, S.FAILED))
+                settle()
+                call('recover')
+                wait(lambda: recovery[-1].state != RecoveryStatus.VERIFY_STOP)
+                assert statuses[-1].task_id == 1
+                print('PASS', case)
+                return
             if case == 'scene_change':
                 from moveit_msgs.msg import CollisionObject
                 from moveit_msgs.srv import ApplyPlanningScene

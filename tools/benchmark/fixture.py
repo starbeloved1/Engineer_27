@@ -7,6 +7,9 @@ import subprocess
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+DATA = Path(__file__).resolve().parent / 'data'
+LAYOUT = DATA / '2128.json'
+BASELINE = DATA / 'baseline-2128.json'
 SOURCE = '5843601:logs/20261215_212801_460399'
 NAMES = [f'link_{i}_joint' for i in range(1, 7)] + ['gripper_state_joint']
 
